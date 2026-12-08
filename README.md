@@ -1,0 +1,188 @@
+# Biométrico SAE
+
+Timbrador web para registrar la asistencia de los empleados del SAE: ingreso, salida a almuerzo,
+regreso de almuerzo y salida, validados contra un horario configurable. Incluye los datos maestros
+(áreas, roles, empleados y horarios) que administra un usuario administrador.
+
+Construido sobre la base del proyecto `teorico` (FastAPI + PostgreSQL + React), del que reutiliza
+el inicio de sesión con JWT y refresh token, Docker, el diseño y los tests.
+
+---
+
+## 1. Cómo levantarlo
+
+Requisitos: Docker con Docker Compose.
+
+```bash
+cp .env.example .env          # y cambia JWT_SECRET y ADMIN_PASSWORD
+docker compose up -d --build
+```
+
+| Qué | Dónde |
+|-----|-------|
+| Aplicación | http://localhost:8080 |
+| API y Swagger | http://localhost:8000/docs |
+| PostgreSQL | localhost:5432, base `biometrico` |
+
+Al arrancar por primera vez:
+
+- `backend/sql/schema.sql` crea las tablas y carga los datos iniciales: las 3 áreas (DAI, DAL, DAC),
+  los 2 roles y un horario activo de 08:00 a 17:00, con almuerzo de 13:00 a 14:00 y máximo 30 minutos.
+- El backend crea el administrador con `ADMIN_USERNAME` / `ADMIN_PASSWORD` del `.env`.
+
+Para empezar de cero (**borra todos los datos**): `docker compose down -v && docker compose up -d --build`.
+
+### Variables de entorno (`.env`)
+
+| Variable | Para qué | Por defecto |
+|----------|----------|-------------|
+| `POSTGRES_USER`, `POSTGRES_PASSWORD` | Credenciales de la base | `sae` / `cambiar_esto` |
+| `JWT_SECRET` | Firma de los tokens. **Obligatoria**. Genera una con `openssl rand -hex 32` | |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Admin inicial (solo si la tabla `users` está vacía) | `admin` |
+| `TIMEZONE` | Zona horaria de las marcaciones | `America/Guayaquil` |
+| `APP_PORT` | Puerto de la aplicación | `8080` |
+
+### Desarrollo sin Docker
+
+```bash
+docker compose up -d db                            # solo la base
+cd backend && python -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp .env.example .env && .venv/bin/uvicorn app.main:app --reload
+cd frontend && npm ci && npm run dev               # http://localhost:5173 (redirige /api al backend)
+```
+
+---
+
+## 2. Qué hace cada usuario
+
+| Pantalla | Empleado | Administrador |
+|----------|:--------:|:-------------:|
+| **Timbrar**: reloj, lugar (oficina o domicilio) y botón con la siguiente marca | ✓ | ✓ |
+| **Mis registros / Registros**: historial con filtro por fechas | solo los suyos | todos, con filtro por área y empleado |
+| **Empleados**: registrar, editar, desactivar | | ✓ |
+| **Horarios**: registrar, editar, elegir el activo | | ✓ |
+| **Áreas** y **Roles**: registrar, editar, activar o desactivar | | ✓ |
+
+Los formularios se abren en un panel lateral (se cierra con Esc). Si se abre el enlace directo,
+se muestra como página completa.
+
+---
+
+## 3. Reglas del biométrico
+
+Cada empleado tiene **un registro por día** con cuatro marcas que se llenan en orden.
+**La hora la pone el servidor** en la zona `TIMEZONE`, nunca el navegador, para que nadie pueda
+timbrar cambiando el reloj de su equipo.
+
+| Marca | Regla | Si no se cumple |
+|-------|-------|-----------------|
+| Ingreso | Se guarda el lugar (oficina o domicilio). Hasta `hora_ingreso` es a tiempo | Se registra igual, marcado como **atraso** |
+| Salida a almuerzo | Desde `almuerzo` | Se rechaza: "El almuerzo se puede marcar desde las 13:00" |
+| Regreso de almuerzo | Antes de `regreso_almuerzo` y sin pasar de `minutos_almuerzo` (30) desde la salida a almorzar | Se registra igual, marcado como **exceso** de almuerzo |
+| Salida | Desde `salida` | Se rechaza: "La salida se puede marcar desde las 17:00" |
+| Quinta marca | | Se rechaza: "Ya registraste tu salida de hoy" |
+| Sin horario activo | | Se rechaza y se pide al admin que configure uno |
+
+Dos decisiones que conviene confirmar con quien pidió el sistema:
+
+1. **El atraso y el exceso de almuerzo se registran, no se bloquean.** Si se bloqueara el regreso de almuerzo,
+   el empleado no podría marcar después la salida. Cambiarlo es una línea en `backend/app/services.py`.
+2. **Si no salió a almorzar** y ya pasó la hora de fin de almuerzo, la siguiente marca es directamente la salida.
+
+Solo hay **un horario activo**: al activar uno se desactivan los demás.
+
+---
+
+## 4. Modelo de datos
+
+```
+areas ──┐                      horarios (solo 1 activo)
+        ├──< users >──< biometrico (1 por empleado y día)
+roles ──┘
+```
+
+| Tabla | Campos principales |
+|-------|-------------------|
+| `areas` | `nombre`, `iniciales` (DAI, DAL), `is_active` |
+| `roles` | `role_name` (Gestor técnico de expediente, Director de área), `is_active` |
+| `users` | `nombres`, `apellidos`, `fecha_nac`, `email`, `contacto`, `username`, `password_hash`, `id_area`, `id_rol`, `is_admin`, `is_active` |
+| `horarios` | `hora_ingreso`, `almuerzo`, `regreso_almuerzo`, `salida`, `minutos_almuerzo`, `is_active` |
+| `biometrico` | `user_id`, `fecha`, `lugar`, `ingreso`, `almuerzo`, `regreso_almuerzo`, `salida`, `atraso`, `exceso_almuerzo` |
+
+- **Rol** es el cargo del empleado. El permiso para administrar es otro campo, `users.is_admin`, para que
+  un cargo no dé acceso por sí solo.
+- Las áreas, roles y empleados **no se borran**: se desactivan, para no perder el historial de marcaciones.
+  Un área o rol inactivo no se puede asignar a un empleado nuevo. Un empleado inactivo no puede iniciar sesión.
+- Las contraseñas se guardan con bcrypt.
+
+---
+
+## 5. API
+
+Todas las rutas, menos el login, piden `Authorization: Bearer <token>`. La documentación interactiva
+está en `/docs`.
+
+| Método | Ruta | Quién | Qué hace |
+|--------|------|-------|----------|
+| POST | `/api/auth/login` | todos | Inicia sesión (form `username`, `password`) |
+| POST | `/api/auth/refresh` · `/logout` | todos | Renueva o cierra la sesión (cookie httpOnly) |
+| GET | `/api/auth/me` | todos | Usuario actual con su área y rol |
+| GET | `/api/biometrico/hoy` | todos | Hora del servidor, horario activo, registro de hoy y siguiente marca |
+| POST | `/api/biometrico/timbrar` | todos | Registra la siguiente marca. Body: `{"lugar": "oficina" \| "domicilio"}` |
+| GET | `/api/biometrico?desde&hasta&user_id&id_area` | todos | Historial. El empleado solo recibe el suyo |
+| GET · POST · PUT | `/api/areas`, `/api/roles`, `/api/horarios` | GET todos, el resto admin | Datos maestros |
+| GET · POST · PUT | `/api/users` | admin | Empleados |
+
+---
+
+## 6. Estructura
+
+```
+backend/
+  sql/schema.sql            tablas y datos iniciales
+  app/models.py             tablas en SQLAlchemy
+  app/schemas.py            validación de entrada y salida (Pydantic)
+  app/services.py           reglas del biométrico (timbrar, siguiente marca)
+  app/routers/              auth, users, catalogos (áreas y roles), horarios, biometrico
+  tests/test_api.py         tests con SQLite en memoria
+frontend/src/
+  pages/Timbrar.jsx         pantalla principal
+  pages/Registros.jsx       historial
+  pages/Users.jsx, UserForm.jsx, Horarios.jsx, HorarioForm.jsx
+  pages/Catalogo.jsx        áreas y roles (misma pantalla, distinta configuración)
+  index.css                 diseño
+```
+
+---
+
+## 7. Tests
+
+```bash
+cd backend && .venv/bin/pytest -q
+```
+
+Cubren: login, permisos de empleado contra admin, áreas duplicadas, empleado con área inactiva, orden de las
+horas del horario, un solo horario activo, jornada completa, atraso, almuerzo antes de hora, regreso a los
+31 minutos, salida antes de hora, quinta marca, salir sin almorzar y que el empleado solo vea lo suyo.
+
+---
+
+## 8. Diseño
+
+Se mantiene el diseño del proyecto `teorico` para que las dos herramientas del SAE se sientan de la misma casa.
+
+- **Lectura:** herramienta interna de asistencia para servidores públicos, estilo institucional sobrio.
+  Diales: ENERGY 1 / RHYTHM 2 / MOTION 1 (sin animaciones, salvo el panel lateral).
+- **Color:** azul petróleo (institucional) más ocre como único acento. El ocre marca la siguiente marca del día,
+  el subrayado de los títulos y las etiquetas de atraso o exceso.
+- **Tipografía:** Public Sans, pensada para interfaces de servicio público. Números tabulares en horas y fechas.
+- **Punto focal:** en Timbrar, el reloj grande y un solo botón que dice qué se va a registrar.
+- **Accesibilidad:** contraste AA, foco visible, objetivos táctiles de 44 px, etiquetas en todos los campos y
+  tablas que en el móvil pasan a tarjetas con su etiqueta.
+
+---
+
+## 9. Fuera de esta entrega
+
+Lector de huella o hardware real, geolocalización para comprobar "domicilio", reportes en PDF o Excel,
+feriados, justificación de atrasos, horarios distintos por empleado y corrección manual de marcaciones.

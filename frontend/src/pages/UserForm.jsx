@@ -1,0 +1,177 @@
+import { useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import api, { getErrorMessage } from '../api'
+import { useAuth } from '../auth.jsx'
+import { CancelButton, FormHeader, useDrawer } from '../components/Drawer.jsx'
+import { ErrorMessage, Loading } from '../components/Status.jsx'
+
+const emptyForm = {
+  nombres: '', apellidos: '', fecha_nac: '', email: '', contacto: '',
+  username: '', password: '', id_area: '', id_rol: '', is_admin: false, is_active: true,
+}
+
+function validate(form, isEdit) {
+  const errors = {}
+  if (form.nombres.trim().length < 2) errors.nombres = 'Escribe los nombres.'
+  if (form.apellidos.trim().length < 2) errors.apellidos = 'Escribe los apellidos.'
+  if (!/^\S+@\S+\.\S+$/.test(form.email)) errors.email = 'Escribe un correo válido.'
+  if (!/^[0-9+ ]*$/.test(form.contacto)) errors.contacto = 'Solo números, espacios y el signo +.'
+  if (!isEdit && !/^[a-zA-Z0-9_.]{3,50}$/.test(form.username)) {
+    errors.username = 'Entre 3 y 50 caracteres: letras, números, punto o guion bajo.'
+  }
+  // Al editar, la contraseña vacía significa "no cambiarla"
+  if ((!isEdit || form.password) && form.password.length < 8) errors.password = 'Al menos 8 caracteres.'
+  if (!form.id_area) errors.id_area = 'Elige el área.'
+  if (!form.id_rol) errors.id_rol = 'Elige el rol.'
+  return errors
+}
+
+function Field({ name, label, error, children }) {
+  return (
+    <div className="field">
+      <label htmlFor={name}>{label}</label>
+      {children}
+      {error && <p id={`${name}-error`} className="field-error">{error}</p>}
+    </div>
+  )
+}
+
+export default function UserForm() {
+  const { id } = useParams()
+  const isEdit = Boolean(id)
+  const { user: me } = useAuth()
+  const navigate = useNavigate()
+  const drawer = useDrawer()
+  const [form, setForm] = useState(emptyForm)
+  const [areas, setAreas] = useState([])
+  const [roles, setRoles] = useState([])
+  const [errors, setErrors] = useState({})
+  const [serverError, setServerError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    Promise.all([
+      api.get('/areas'),
+      api.get('/roles'),
+      isEdit ? api.get(`/users/${id}`) : Promise.resolve(null),
+    ])
+      .then(([a, r, u]) => {
+        setAreas(a.data)
+        setRoles(r.data)
+        if (u) setForm({ ...emptyForm, ...u.data, fecha_nac: u.data.fecha_nac || '', id_area: u.data.id_area || '', id_rol: u.data.id_rol || '', password: '' })
+      })
+      .catch((err) => setServerError(getErrorMessage(err)))
+      .finally(() => setLoading(false))
+  }, [id, isEdit])
+
+  function handleChange(e) {
+    const { name, value, type, checked } = e.target
+    setForm({ ...form, [name]: type === 'checkbox' ? checked : value })
+  }
+
+  // Props comunes de cada campo: valor, cambio y error accesible
+  const bind = (name) => ({
+    id: name, name, value: form[name], onChange: handleChange,
+    'aria-invalid': Boolean(errors[name]), 'aria-describedby': errors[name] ? `${name}-error` : undefined,
+  })
+
+  async function handleSubmit(e) {
+    e.preventDefault()
+    const newErrors = validate(form, isEdit)
+    setErrors(newErrors)
+    if (Object.keys(newErrors).length > 0) return
+
+    const data = {
+      nombres: form.nombres.trim(), apellidos: form.apellidos.trim(), email: form.email.trim(),
+      contacto: form.contacto.trim(), fecha_nac: form.fecha_nac || null,
+      id_area: Number(form.id_area), id_rol: Number(form.id_rol), is_admin: form.is_admin,
+    }
+    if (form.password) data.password = form.password
+
+    setSaving(true)
+    setServerError('')
+    try {
+      if (isEdit) await api.put(`/users/${id}`, { ...data, is_active: form.is_active })
+      else await api.post('/users', { ...data, username: form.username.trim() })
+      const message = isEdit ? 'Empleado actualizado.' : 'Empleado registrado.'
+      if (drawer) drawer.close(message)
+      else navigate('/empleados', { state: { message } })
+    } catch (err) {
+      setServerError(getErrorMessage(err))
+      setSaving(false)
+    }
+  }
+
+  if (loading) return <Loading text="Cargando…" />
+
+  // Al editar se muestra también el área o rol actual aunque esté inactivo, para no perderlo en el select
+  const opciones = (lista, actual) => lista.filter((x) => x.is_active || x.id === Number(actual))
+  const esYo = isEdit && me.id === Number(id)
+
+  return (
+    <>
+      <FormHeader title={isEdit ? 'Editar empleado' : 'Registrar empleado'} back="/empleados" backText="Volver a empleados" />
+
+      <form className="panel form" onSubmit={handleSubmit} noValidate>
+        {serverError && <ErrorMessage text={serverError} />}
+
+        <div className="field-row">
+          <Field name="nombres" label="Nombres" error={errors.nombres}><input {...bind('nombres')} autoComplete="off" /></Field>
+          <Field name="apellidos" label="Apellidos" error={errors.apellidos}><input {...bind('apellidos')} autoComplete="off" /></Field>
+        </div>
+        <div className="field-row">
+          <Field name="fecha_nac" label={<>Fecha de nacimiento <span className="optional">(opcional)</span></>}>
+            <input {...bind('fecha_nac')} type="date" />
+          </Field>
+          <Field name="contacto" label={<>Teléfono de contacto <span className="optional">(opcional)</span></>} error={errors.contacto}>
+            <input {...bind('contacto')} type="tel" inputMode="tel" />
+          </Field>
+        </div>
+        <Field name="email" label="Correo" error={errors.email}><input {...bind('email')} type="email" /></Field>
+
+        <div className="field-row">
+          <Field name="id_area" label="Área" error={errors.id_area}>
+            <select {...bind('id_area')}>
+              <option value="">Elige un área</option>
+              {opciones(areas, form.id_area).map((a) => <option key={a.id} value={a.id}>{a.iniciales} · {a.nombre}</option>)}
+            </select>
+          </Field>
+          <Field name="id_rol" label="Rol" error={errors.id_rol}>
+            <select {...bind('id_rol')}>
+              <option value="">Elige un rol</option>
+              {opciones(roles, form.id_rol).map((r) => <option key={r.id} value={r.id}>{r.role_name}</option>)}
+            </select>
+          </Field>
+        </div>
+
+        <div className="field-row">
+          <Field name="username" label="Usuario" error={errors.username}>
+            <input {...bind('username')} disabled={isEdit} autoComplete="off" />
+          </Field>
+          <Field name="password" label={isEdit ? 'Nueva contraseña (vacía = no cambiar)' : 'Contraseña'} error={errors.password}>
+            <input {...bind('password')} type="password" autoComplete="new-password" />
+          </Field>
+        </div>
+
+        <div className="field field-check field-check-inline">
+          <input id="is_admin" name="is_admin" type="checkbox" checked={form.is_admin} onChange={handleChange} disabled={esYo} />
+          <label htmlFor="is_admin">Puede administrar el sistema</label>
+        </div>
+        {isEdit && (
+          <div className="field field-check field-check-inline">
+            <input id="is_active" name="is_active" type="checkbox" checked={form.is_active} onChange={handleChange} disabled={esYo} />
+            <label htmlFor="is_active">Empleado activo (si se desactiva, no puede ingresar)</label>
+          </div>
+        )}
+
+        <div className="form-actions">
+          <button type="submit" className="btn btn-primary" disabled={saving}>
+            {saving ? 'Guardando…' : isEdit ? 'Guardar cambios' : 'Registrar empleado'}
+          </button>
+          <CancelButton to="/empleados" />
+        </div>
+      </form>
+    </>
+  )
+}
