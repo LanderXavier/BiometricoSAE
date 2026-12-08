@@ -1,0 +1,23 @@
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+JWT_SECRET = os.getenv("JWT_SECRET", "")
+JWT_ALGORITHM = "HS256"
+# El token de acceso dura poco; la sesion se mantiene con el refresh token
+JWT_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", "15"))
+REFRESH_TOKEN_DAYS = int(os.getenv("REFRESH_TOKEN_DAYS", "7"))
+# En produccion (HTTPS) debe ser true para que la cookie solo viaje cifrada
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
+# Origenes del frontend que pueden llamar a la API, separados por coma
+CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
+ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
+# Zona horaria de las marcaciones: la hora la pone el servidor, no el navegador
+TIMEZONE = os.getenv("TIMEZONE", "America/Guayaquil")
+
+if not DATABASE_URL or not JWT_SECRET:
+    raise RuntimeError("Faltan DATABASE_URL o JWT_SECRET. Copia .env.example a .env y completalo.")
