@@ -4,6 +4,8 @@ import Drawer from './components/Drawer.jsx'
 import Layout from './components/Layout.jsx'
 import Login from './pages/Login.jsx'
 import Timbrar from './pages/Timbrar.jsx'
+import Inicio from './pages/Inicio.jsx'
+import Cuenta from './pages/Cuenta.jsx'
 import Registros from './pages/Registros.jsx'
 import Users from './pages/Users.jsx'
 import UserForm from './pages/UserForm.jsx'
@@ -24,6 +26,12 @@ function AdminRoute({ children }) {
 }
 
 const admin = (el) => <AdminRoute>{el}</AdminRoute>
+
+// El admin entra a su resumen del día; el empleado, directo a timbrar
+function Home() {
+  const { user } = useAuth()
+  return <Navigate to={user.is_admin ? '/inicio' : '/timbrar'} replace />
+}
 
 const FORMS = {
   '/empleados/nuevo': <UserForm />,
@@ -49,7 +57,9 @@ export default function App() {
       <Routes location={page} key={page.key}>
         <Route path="/login" element={<Login />} />
         <Route element={<PrivateRoute><Layout /></PrivateRoute>}>
-          <Route path="/" element={<Navigate to="/timbrar" replace />} />
+          <Route path="/" element={<Home />} />
+          <Route path="/inicio" element={admin(<Inicio />)} />
+          <Route path="/cuenta" element={<Cuenta />} />
           <Route path="/timbrar" element={<Timbrar />} />
           <Route path="/registros" element={<Registros />} />
           <Route path="/empleados" element={admin(<Users />)} />

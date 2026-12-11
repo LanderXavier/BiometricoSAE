@@ -118,3 +118,72 @@ def test_empleado_solo_ve_sus_marcaciones(client, monkeypatch, admin_headers, ba
 def test_sin_horario_activo(client, monkeypatch, admin_headers):
     r = timbrar_a(client, monkeypatch, admin_headers, "08:00")
     assert r.status_code == 409
+
+
+def test_refresh_reusado_al_instante_no_cierra_sesiones(client):
+    from datetime import timedelta
+    from app.routers import auth as auth_router
+
+    client.post("/api/auth/login", data={"username": "admin", "password": "admin12345"})
+    viejo = client.cookies.get("refresh_token")
+    assert client.post("/api/auth/refresh").status_code == 200
+    nuevo = client.cookies.get("refresh_token")
+
+    # Otra pestana manda el token anterior segundos despues: se acepta y no cierra nada
+    client.cookies.set("refresh_token", viejo)
+    assert client.post("/api/auth/refresh").status_code == 200
+
+    # Pasada la gracia, reusar un token viejo si cierra todas las sesiones
+    client.cookies.set("refresh_token", viejo)
+    auth_router.REFRESH_REUSE_GRACE = timedelta(0)
+    try:
+        assert client.post("/api/auth/refresh").status_code == 401
+        client.cookies.set("refresh_token", nuevo)
+        assert client.post("/api/auth/refresh").status_code == 401
+    finally:
+        auth_router.REFRESH_REUSE_GRACE = timedelta(seconds=30)
+
+
+def test_olvido_de_salida_y_horas_extra(client, monkeypatch, admin_headers, base):
+    emp = base["emp"]
+    timbrar_a(client, monkeypatch, emp, "08:00")
+    # Hasta las 18:00 todavía puede marcar la salida
+    monkeypatch.setattr(services, "ahora_local", lambda: datetime(2026, 12, 9, 17, 59))
+    hoy = client.get("/api/biometrico/hoy", headers=emp).json()
+    assert hoy["siguiente"] == "salida" and hoy["olvido"] is None
+
+    # Pasado el límite, el sistema la cierra a la hora del horario
+    monkeypatch.setattr(services, "ahora_local", lambda: datetime(2026, 12, 9, 18, 1))
+    hoy = client.get("/api/biometrico/hoy", headers=emp).json()
+    assert hoy["siguiente"] is None
+    olvido = hoy["olvido"]
+    assert olvido["salida"].endswith("17:00:00") and olvido["salida_automatica"] is True
+
+    # El admin lo ve en su panel apenas el empleado avisa horas extra
+    assert client.get("/api/biometrico/dashboard", headers=emp).status_code == 403
+    r = client.post(f"/api/biometrico/{olvido['id']}/aviso", json={"horas_extra": True, "nota": "Cierre de informe"}, headers=emp)
+    assert r.json()["aviso_estado"] == "pendiente"
+    assert client.post(f"/api/biometrico/{olvido['id']}/aviso", json={"horas_extra": False}, headers=emp).status_code == 409
+    avisos = client.get("/api/biometrico/dashboard", headers=admin_headers).json()["avisos"]
+    assert len(avisos) == 1 and avisos[0]["aviso_nota"] == "Cierre de informe"
+
+    # El admin pone la hora real y el aviso queda resuelto
+    assert client.put(f"/api/biometrico/{olvido['id']}/salida", json={"salida": "07:00"}, headers=admin_headers).status_code == 422
+    r = client.put(f"/api/biometrico/{olvido['id']}/salida", json={"salida": "20:30"}, headers=admin_headers).json()
+    assert r["salida"].endswith("20:30:00") and r["salida_automatica"] is False and r["aviso_estado"] == "resuelto"
+    assert client.get("/api/biometrico/dashboard", headers=admin_headers).json()["avisos"] == []
+    assert client.get("/api/biometrico/hoy", headers=emp).json()["olvido"] is None
+
+
+def test_ingreso_despues_del_limite_rechazado(client, monkeypatch, base):
+    r = timbrar_a(client, monkeypatch, base["emp"], "18:05")
+    assert r.status_code == 422 and "18:00" in r.json()["detail"]
+
+
+def test_cambiar_password(client, base):
+    emp = base["emp"]
+    r = client.post("/api/auth/password", json={"actual": "mala1234", "nueva": "nueva12345"}, headers=emp)
+    assert r.status_code == 422
+    assert client.post("/api/auth/password", json={"actual": "secreta123", "nueva": "nueva12345"}, headers=emp).status_code == 204
+    assert client.post("/api/auth/login", data={"username": "ana", "password": "secreta123"}).status_code == 401
+    assert client.post("/api/auth/login", data={"username": "ana", "password": "nueva12345"}).status_code == 200

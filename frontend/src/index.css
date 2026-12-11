@@ -59,21 +59,24 @@ button:disabled, input:disabled { cursor: not-allowed; }
 /* Barra superior */
 .topbar { background: var(--primary-dark); color: #fff; }
 .topbar-inner {
-  max-width: 1100px; margin: 0 auto; padding: 0 1.25rem;
-  display: flex; align-items: center; gap: 2rem; min-height: 60px; flex-wrap: wrap;
+  padding: 0 1.5rem;
+  display: flex; align-items: center; gap: 1.25rem; min-height: 60px; flex-wrap: wrap;
 }
 .app-name { font-weight: 700; letter-spacing: -0.01em; display: flex; align-items: center; gap: 0.6rem; }
 .app-name::before { content: ''; width: 10px; height: 10px; background: var(--accent); border-radius: 2px; }
 .topbar nav { display: flex; gap: 0.25rem; flex: 1; }
 .topbar nav a {
-  color: #e6eef1; text-decoration: none; padding: 0 0.75rem;
+  color: #e6eef1; text-decoration: none; padding: 0 0.6rem;
   min-height: 60px; display: flex; align-items: center;
   border-bottom: 3px solid transparent;
 }
 .topbar nav a:hover { color: #fff; border-bottom-color: #5d8796; }
 .topbar nav a.active { color: #fff; font-weight: 600; border-bottom-color: var(--accent); }
-.session { display: flex; align-items: center; gap: 0.75rem; }
-.session-user { color: #e6eef1; font-size: 0.9rem; }
+.session { display: flex; align-items: center; gap: 0.75rem; margin-left: auto; }
+.session-user { color: #e6eef1; font-size: 0.9rem; text-decoration: none; padding: 0.5rem 0; }
+.session-user:hover, .session-user.active { color: #fff; text-decoration: underline; }
+/* En escritorio el nombre lleva a Mi cuenta; en móvil el nombre se oculta y aparece este botón */
+.session .btn-cuenta { display: none; }
 
 .container { max-width: 1100px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
 
@@ -105,6 +108,11 @@ button:disabled, input:disabled { cursor: not-allowed; }
 .btn-primary:active { background: #0f2a33; }
 .btn-on-dark { background: transparent; color: #fff; border-color: #5d8796; }
 .btn-on-dark:hover { background: var(--primary); border-color: #fff; }
+/* Cerrar sesión: botón claro sobre la barra oscura para que se lea como botón, con icono de salida */
+.btn-logout { gap: 0.45rem; background: #fff; color: var(--primary-dark); border-color: #fff; }
+.btn-logout:hover { background: #f1dcb8; border-color: #f1dcb8; color: var(--primary-dark); }
+.btn-logout:active { background: #e8c994; }
+.btn-logout svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .btn-danger { color: var(--danger); border-color: var(--danger); }
 .btn-danger:hover { background: var(--danger-bg); border-color: var(--danger); }
 .btn-small { min-height: 36px; padding: 0 0.8rem; font-size: 0.9rem; }
@@ -164,7 +172,7 @@ textarea { resize: vertical; }
 .tag-activo { color: var(--success); background: var(--success-bg); border-color: #b9d8c2; }
 .tag-inactivo { color: var(--muted); background: #eeebe3; border-color: var(--line); }
 /* Atraso y exceso de almuerzo: el único uso del ocre como alerta, para que se vea en la tabla */
-.tag-alerta { color: var(--review); background: var(--review-bg); border-color: #ead1a8; font-size: 0.78rem; }
+.tag-alerta { color: var(--review); background: var(--review-bg); border-color: #ead1a8; }
 
 .row-sub { display: block; color: var(--muted); font-size: 0.85rem; margin-top: 0.15rem; }
 .cell-hora { display: inline-flex; align-items: center; gap: 0.5rem; }
@@ -215,7 +223,22 @@ input::placeholder { color: #6b7570; }
 .btn-timbrar { min-height: 56px; width: min(100%, 360px); font-size: 1.1rem; }
 .clock-panel .hint { margin-top: 0.6rem; }
 .jornada-ok { font-weight: 600; color: var(--success); margin: 0; }
+.jornada-fin { margin: 0 auto; max-width: 420px; color: var(--muted); }
 .aviso { margin: 1.25rem 0 0; justify-content: center; }
+.aviso-atraso {
+  margin: 0 auto 1rem; max-width: 360px; padding: 0.6rem 0.9rem; border-radius: var(--radius);
+  color: var(--review); background: var(--review-bg); border: 1px solid #ead1a8; font-weight: 600;
+}
+/* Confirmación tras timbrar: ocupa el lugar del botón para que no pase desapercibida */
+.timbrado-ok { color: var(--success); animation: timbrado-in 0.25s ease-out; }
+.timbrado-ok svg {
+  width: 64px; height: 64px; padding: 14px; border-radius: 50%; background: var(--success-bg);
+  fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+}
+.timbrado-texto { margin: 0.5rem 0 0; font-size: 1.25rem; font-weight: 700; }
+.timbrado-hora { margin: 0; font-size: 2rem; font-weight: 700; color: var(--ink); }
+.timbrado-extra { margin: 0.5rem auto 0; max-width: 360px; color: var(--review); font-weight: 600; }
+@keyframes timbrado-in { from { opacity: 0; transform: scale(0.96); } }
 
 /* Las cuatro marcas del día: hecha en azul, la siguiente en ocre (el acento), pendientes en gris */
 .jornada { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
@@ -225,8 +248,48 @@ input::placeholder { color: #6b7570; }
 .paso-nombre { font-weight: 600; }
 .paso-hora { font-size: 1.5rem; font-weight: 700; }
 .paso-pendiente .paso-hora, .paso-actual .paso-hora { font-size: 1rem; font-weight: 400; color: var(--muted); padding: 0.35rem 0; }
+.paso-actual .paso-hora { color: var(--review); font-weight: 600; }
 .paso-regla { color: var(--muted); }
 .paso .tag { align-self: flex-start; }
+/* Aviso de salida olvidada: tono cálido (ocre), no de error; es una pregunta, no un regaño */
+.olvido {
+  max-width: 640px; margin: 0 auto 1.5rem; padding: 1.25rem 1.5rem; border-radius: var(--radius);
+  background: var(--review-bg); border: 1px solid #ead1a8; border-left: 4px solid var(--accent);
+}
+.olvido h2 { margin: 0 0 0.5rem; }
+.olvido p { margin: 0 0 1rem; }
+.olvido .field { margin-bottom: 1rem; }
+.olvido-acciones { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.olvido-enviado { background: var(--success-bg); border-color: #b9d8c2; border-left-color: var(--success); }
+.olvido-enviado p { margin: 0; }
+.olvido-enviado p + p { margin-top: 0.25rem; }
+
+/* Corregir salida (admin) */
+.cell-salida { display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.salida-editor { display: inline-flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.salida-editor input { width: auto; min-height: 36px; padding: 0.25rem 0.5rem; }
+.salida-editor .field-error { flex-basis: 100%; margin: 0; }
+
+/* Inicio del admin */
+.capitalize { display: inline-block; }
+.capitalize::first-letter { text-transform: uppercase; }
+.stats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.stat {
+  display: flex; flex-direction: column; gap: 0.15rem; padding: 1rem 1.25rem;
+  background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--primary);
+  border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.stat-alerta { border-top-color: var(--accent); }
+.stat-value { font-size: 2rem; font-weight: 700; line-height: 1.1; }
+.stat-of { font-size: 1rem; font-weight: 400; color: var(--muted); }
+.stat-label { color: var(--muted); font-size: 0.9rem; }
+.avisos { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+.aviso-item { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 1rem 1.25rem; border-left: 4px solid var(--accent); }
+.aviso-item p { margin: 0; }
+.aviso-nota { margin-top: 0.35rem !important; font-style: italic; }
+.chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.chips li { padding: 0.3rem 0.75rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+
 /* Panel lateral para formularios */
 .drawer {
   position: fixed; inset: 0 0 0 auto; margin: 0; padding: 0; border: 0;
@@ -271,7 +334,7 @@ input::placeholder { color: #6b7570; }
 .login-card label { margin-top: 1.1rem; }
 
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
+  * { transition: none !important; animation: none !important; }
 }
 
 /* Móvil: la tabla pasa a filas apiladas con su etiqueta */
@@ -286,6 +349,8 @@ input::placeholder { color: #6b7570; }
 /* Móvil */
 @media (max-width: 720px) {
   .session-user { display: none; }
+  .session .btn-cuenta { display: inline-flex; }
+  .stats { grid-template-columns: 1fr 1fr; }
   /* Todos los enlaces visibles, sin scroll lateral: 3 por fila para el admin, 2 para el empleado */
   .topbar nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 0; }
   .topbar nav.nav-admin { grid-template-columns: repeat(3, 1fr); }

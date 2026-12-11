@@ -37,6 +37,45 @@ def registro_del_dia(db: Session, user_id: int, ahora: datetime) -> models.Biome
     ))
 
 
+# La salida se puede marcar hasta una hora después de la del horario; pasado eso el sistema la cierra sola
+MARGEN_SALIDA = timedelta(hours=1)
+
+
+def limite_salida(fecha, horario: models.Horario) -> datetime:
+    return datetime.combine(fecha, horario.salida) + MARGEN_SALIDA
+
+
+def cerrar_olvidados(db: Session, ahora: datetime):
+    """Pone la salida del horario a las jornadas que quedaron abiertas pasado el límite.
+
+    Se llama al leer o timbrar (no hace falta un proceso programado).
+    shortcut: usa el horario activo de hoy también para días anteriores; guardar el horario por día si algún día cambian seguido.
+    """
+    horario = horario_activo(db)
+    if horario is None:
+        return
+    abiertos = db.scalars(select(models.Biometrico).where(
+        models.Biometrico.salida.is_(None), models.Biometrico.fecha <= ahora.date()
+    )).all()
+    cerrados = [reg for reg in abiertos if ahora > limite_salida(reg.fecha, horario)]
+    for reg in cerrados:
+        # Nunca antes del ingreso (por si alguien entró después de la hora de salida)
+        reg.salida = max(datetime.combine(reg.fecha, horario.salida), reg.ingreso)
+        reg.salida_automatica = True
+    if cerrados:
+        db.commit()
+
+
+def olvido_reciente(db: Session, user_id: int, ahora: datetime) -> models.Biometrico | None:
+    """Última salida automática de la semana que el empleado no ha respondido o que sigue pendiente."""
+    return db.scalar(select(models.Biometrico).where(
+        models.Biometrico.user_id == user_id,
+        models.Biometrico.salida_automatica.is_(True),
+        models.Biometrico.fecha >= ahora.date() - timedelta(days=7),
+        (models.Biometrico.aviso_estado.is_(None)) | (models.Biometrico.aviso_estado == "pendiente"),
+    ).order_by(models.Biometrico.fecha.desc()).limit(1))
+
+
 def siguiente_marca(reg: models.Biometrico | None, horario: models.Horario, ahora: datetime) -> str | None:
     if reg is None:
         return "ingreso"
@@ -56,12 +95,18 @@ def timbrar(db: Session, user: models.User, lugar: str, ahora: datetime) -> mode
     if horario is None:
         raise error(status.HTTP_409_CONFLICT, "No hay un horario activo. Pide al administrador que configure uno.")
 
+    cerrar_olvidados(db, ahora)
     reg = registro_del_dia(db, user.id, ahora)
     marca = siguiente_marca(reg, horario, ahora)
     hora = ahora.time()
 
     if marca is None:
         raise error(status.HTTP_409_CONFLICT, "Ya registraste tu salida de hoy. La jornada está completa.")
+
+    limite = limite_salida(ahora.date(), horario)
+    if marca == "ingreso" and ahora > limite:
+        raise error(422, f"La jornada de hoy ya terminó (se podía marcar hasta las {hhmm(limite)}). "
+                         "Si estás trabajando fuera de horario, avísale al administrador.")
 
     if marca == "ingreso":
         # Llegar tarde no bloquea el ingreso: queda marcado como atraso
