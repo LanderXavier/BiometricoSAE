@@ -70,6 +70,12 @@ CREATE TABLE IF NOT EXISTS biometrico (
 
 CREATE INDEX IF NOT EXISTS idx_biometrico_fecha ON biometrico(fecha);
 
+-- Salida automática y avisos de horas extra (ADD IF NOT EXISTS: se puede volver a correr en una base existente)
+ALTER TABLE biometrico ADD COLUMN IF NOT EXISTS salida_automatica BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE biometrico ADD COLUMN IF NOT EXISTS aviso_estado VARCHAR(10)
+    CHECK (aviso_estado IN ('sin_extra', 'pendiente', 'resuelto'));
+ALTER TABLE biometrico ADD COLUMN IF NOT EXISTS aviso_nota VARCHAR(300);
+
 -- Datos iniciales
 INSERT INTO areas (nombre, iniciales) VALUES
     ('Dirección de Acreditación en Inspección', 'DAI'),

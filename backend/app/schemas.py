@@ -126,6 +126,9 @@ class BiometricoOut(BaseModel):
     salida: datetime | None
     atraso: bool
     exceso_almuerzo: bool
+    salida_automatica: bool
+    aviso_estado: str | None
+    aviso_nota: str | None
     user: UserBrief
 
 
@@ -135,3 +138,28 @@ class Hoy(BaseModel):
     registro: BiometricoOut | None
     # Marca que registrará el próximo timbrado; None si la jornada ya está completa
     siguiente: Marca | None
+    # Última salida que el sistema cerró solo y que el empleado aún no respondió o sigue pendiente
+    olvido: BiometricoOut | None
+
+
+class AvisoIn(BaseModel):
+    horas_extra: bool
+    nota: str = Field(default="", max_length=300)
+
+
+class SalidaIn(BaseModel):
+    salida: time
+
+
+class Dashboard(BaseModel):
+    ahora: datetime
+    horario: HorarioOut | None
+    empleados_activos: int
+    registros: list[BiometricoOut]
+    sin_ingreso: list[UserBrief]
+    avisos: list[BiometricoOut]
+
+
+class PasswordIn(BaseModel):
+    actual: str
+    nueva: str = Field(min_length=8, max_length=72)

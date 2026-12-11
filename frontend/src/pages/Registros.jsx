@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import api, { formatDate, formatHora, getErrorMessage, nombreCompleto } from '../api'
 import { useAuth } from '../auth.jsx'
+import SalidaEditor from '../components/SalidaEditor.jsx'
 import { Empty, ErrorMessage, Loading } from '../components/Status.jsx'
 
 // Fecha local en formato YYYY-MM-DD para los <input type="date">
@@ -116,7 +117,13 @@ export default function Registros() {
                 <td data-label="Ingreso"><Hora value={r.ingreso} flag={r.atraso && 'Atraso'} /></td>
                 <td data-label="Almuerzo"><Hora value={r.almuerzo} /></td>
                 <td data-label="Regreso"><Hora value={r.regreso_almuerzo} flag={r.exceso_almuerzo && 'Exceso'} /></td>
-                <td data-label="Salida"><Hora value={r.salida} /></td>
+                <td data-label="Salida">
+                  <span className="cell-salida">
+                    <Hora value={r.salida} flag={r.aviso_estado === 'pendiente' ? 'Horas extra' : r.salida_automatica && 'Automática'} />
+                    {isAdmin && r.salida && <SalidaEditor registro={r} onSaved={load} />}
+                  </span>
+                  {r.aviso_nota && <span className="row-sub">“{r.aviso_nota}”</span>}
+                </td>
               </tr>
             ))}
           </tbody>
