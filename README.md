@@ -186,3 +186,14 @@ Se mantiene el diseño del proyecto `teorico` para que las dos herramientas del 
 
 Lector de huella o hardware real, geolocalización para comprobar "domicilio", reportes en PDF o Excel,
 feriados, justificación de atrasos, horarios distintos por empleado y corrección manual de marcaciones.
+
+## Pendiente antes de producción
+
+Estado actual: versión de prueba en el servidor `debian-lander` (`~/biometrico`, puerto 8090).
+
+- [x] Backend (8000) y Postgres (5432) sin publicar fuera del servidor (`docker-compose.override.yml` solo en el servidor).
+- [x] Contraseñas propias del servidor en su `.env` (`JWT_SECRET`, `POSTGRES_PASSWORD`, `ADMIN_PASSWORD`).
+- [ ] `COOKIE_SECURE=true` cuando se entre solo por HTTPS (está en `false` para poder probar por la red local en http).
+- [ ] `CORS_ORIGINS` con la dirección pública definitiva (hoy `https://biometrico.kolibits.com`).
+- [x] Hostname público en el túnel de Cloudflare: `biometrico.kolibits.com` → `http://localhost:8090`.
+- [ ] En este `docker-compose.yml` local, 5432 y 8000 siguen abiertos a la red: limitarlos a `127.0.0.1` o quitarlos.

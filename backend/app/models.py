@@ -84,5 +84,10 @@ class Biometrico(Base):
     salida: Mapped[datetime | None] = mapped_column(DateTime)
     atraso: Mapped[bool] = mapped_column(Boolean, default=False)
     exceso_almuerzo: Mapped[bool] = mapped_column(Boolean, default=False)
+    # El sistema cerró la jornada porque el empleado no marcó la salida a tiempo
+    salida_automatica: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Respuesta del empleado a esa salida automática: None, sin_extra, pendiente (pidió horas extra), resuelto
+    aviso_estado: Mapped[str | None] = mapped_column(String(10))
+    aviso_nota: Mapped[str | None] = mapped_column(String(300))
 
     user: Mapped[User] = relationship()

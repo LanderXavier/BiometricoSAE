@@ -24,7 +24,7 @@ export default function Login() {
     setError('')
     try {
       await login(username.trim(), password)
-      navigate('/timbrar')
+      navigate('/')
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
