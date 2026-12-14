@@ -67,6 +67,10 @@ class Horario(Base):
     regreso_almuerzo: Mapped[time] = mapped_column(Time)
     salida: Mapped[time] = mapped_column(Time)
     minutos_almuerzo: Mapped[int] = mapped_column(Integer, default=30)
+    # Minutos de gracia: con 5, quien timbra hasta las 08:05 no queda con atraso
+    minutos_tolerancia: Mapped[int] = mapped_column(Integer, default=5)
+    # Minutos después de la salida en que el sistema cierra la jornada de quien no marcó
+    minutos_cierre: Mapped[int] = mapped_column(Integer, default=5)
     is_active: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
@@ -86,8 +90,45 @@ class Biometrico(Base):
     exceso_almuerzo: Mapped[bool] = mapped_column(Boolean, default=False)
     # El sistema cerró la jornada porque el empleado no marcó la salida a tiempo
     salida_automatica: Mapped[bool] = mapped_column(Boolean, default=False)
-    # Respuesta del empleado a esa salida automática: None, sin_extra, pendiente (pidió horas extra), resuelto
-    aviso_estado: Mapped[str | None] = mapped_column(String(10))
-    aviso_nota: Mapped[str | None] = mapped_column(String(300))
 
     user: Mapped[User] = relationship()
+
+
+class Permiso(Base):
+    __tablename__ = "permisos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    fecha: Mapped[date] = mapped_column(Date)
+    # Sin horas es el día completo
+    hora_desde: Mapped[time | None] = mapped_column(Time)
+    hora_hasta: Mapped[time | None] = mapped_column(Time)
+    motivo: Mapped[str] = mapped_column(String(300))
+    estado: Mapped[str] = mapped_column(String(10), default="pendiente")  # pendiente, aprobado, rechazado
+    revisado_por: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    user: Mapped[User] = relationship(foreign_keys=[user_id])
+    revisor: Mapped[User | None] = relationship(foreign_keys=[revisado_por])
+
+
+class PushSub(Base):
+    """Un navegador (celular o PC) que aceptó recibir avisos aunque la app esté cerrada."""
+    __tablename__ = "push_subs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    endpoint: Mapped[str] = mapped_column(String(1000), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class Notificacion(Base):
+    __tablename__ = "notificaciones"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    mensaje: Mapped[str] = mapped_column(String(300))
+    leida: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

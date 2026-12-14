@@ -18,6 +18,11 @@ ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 # Zona horaria de las marcaciones: la hora la pone el servidor, no el navegador
 TIMEZONE = os.getenv("TIMEZONE", "America/Guayaquil")
+# Web Push: sin estas llaves los avisos solo llegan con la app abierta. Se generan con scripts/vapid.py
+VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "")
+VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "")
+# Contacto que piden los servicios de push (Google, Apple, Mozilla) por si hay abuso: un mailto: o la URL del sitio
+VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "https://biometrico.kolibits.com")
 
 if not DATABASE_URL or not JWT_SECRET:
     raise RuntimeError("Faltan DATABASE_URL o JWT_SECRET. Copia .env.example a .env y completalo.")

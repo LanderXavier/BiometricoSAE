@@ -6,6 +6,9 @@ os.environ["JWT_SECRET"] = "clave-solo-para-tests-no-usar-en-produccion"
 os.environ["ADMIN_USERNAME"] = "admin"
 os.environ["ADMIN_PASSWORD"] = "admin12345"
 os.environ["CORS_ORIGINS"] = "http://localhost:5173"
+# Sin push en los tests aunque el .env tenga llaves: no se envía nada a Google/Apple
+os.environ["VAPID_PUBLIC_KEY"] = ""
+os.environ["VAPID_PRIVATE_KEY"] = ""
 
 import pytest
 from fastapi.testclient import TestClient

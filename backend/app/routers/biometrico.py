@@ -1,7 +1,7 @@
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import models, schemas, services
@@ -18,8 +18,7 @@ def hoy(db: Session = Depends(get_db), user: models.User = Depends(get_current_u
     horario = services.horario_activo(db)
     reg = services.registro_del_dia(db, user.id, ahora)
     siguiente = services.siguiente_marca(reg, horario, ahora) if horario else None
-    olvido = services.olvido_reciente(db, user.id, ahora)
-    return {"ahora": ahora, "horario": horario, "registro": reg, "siguiente": siguiente, "olvido": olvido}
+    return {"ahora": ahora, "horario": horario, "registro": reg, "siguiente": siguiente}
 
 
 @router.post("/timbrar", response_model=schemas.BiometricoOut)
@@ -53,27 +52,9 @@ def listar(
     return db.scalars(query.limit(limit)).all()
 
 
-@router.post("/{reg_id}/aviso", response_model=schemas.BiometricoOut)
-def responder_salida_automatica(
-    reg_id: int, data: schemas.AvisoIn,
-    db: Session = Depends(get_db), user: models.User = Depends(get_current_user),
-):
-    """El empleado dice si se quedó haciendo horas extra el día que el sistema cerró su salida."""
-    reg = db.get(models.Biometrico, reg_id)
-    if reg is None or reg.user_id != user.id:
-        raise services.error(404, "No se encontró ese registro")
-    if not reg.salida_automatica or reg.aviso_estado is not None:
-        raise services.error(409, "Ese día ya tiene respuesta. Si hay que corregir algo, habla con el administrador.")
-    reg.aviso_estado = "pendiente" if data.horas_extra else "sin_extra"
-    reg.aviso_nota = data.nota.strip() or None
-    db.commit()
-    db.refresh(reg)
-    return reg
-
-
 @router.put("/{reg_id}/salida", response_model=schemas.BiometricoOut, dependencies=[Depends(require_admin)])
 def corregir_salida(reg_id: int, data: schemas.SalidaIn, db: Session = Depends(get_db)):
-    """El administrador pone la hora real de salida (por ejemplo, con las horas extra avisadas)."""
+    """El administrador corrige la hora de salida (por ejemplo, una salida automática equivocada)."""
     reg = db.get(models.Biometrico, reg_id)
     if reg is None:
         raise services.error(404, "No se encontró ese registro")
@@ -82,8 +63,6 @@ def corregir_salida(reg_id: int, data: schemas.SalidaIn, db: Session = Depends(g
         raise services.error(422, f"La salida debe ser después del ingreso ({services.hhmm(reg.ingreso)}).")
     reg.salida = salida
     reg.salida_automatica = False
-    if reg.aviso_estado == "pendiente":
-        reg.aviso_estado = "resuelto"
     db.commit()
     db.refresh(reg)
     return reg
@@ -99,14 +78,12 @@ def dashboard(db: Session = Depends(get_db)):
     ).all()
     con_registro = {r.user_id for r in registros}
     activos = db.scalars(select(models.User).where(models.User.is_active.is_(True)).order_by(models.User.apellidos)).all()
-    avisos = db.scalars(
-        select(models.Biometrico).where(models.Biometrico.aviso_estado == "pendiente").order_by(models.Biometrico.fecha)
-    ).all()
+    pendientes = db.scalar(select(func.count()).select_from(models.Permiso).where(models.Permiso.estado == "pendiente"))
     return {
         "ahora": ahora,
         "horario": services.horario_activo(db),
         "empleados_activos": len(activos),
         "registros": registros,
         "sin_ingreso": [u for u in activos if u.id not in con_registro],
-        "avisos": avisos,
+        "permisos_pendientes": pendientes,
     }

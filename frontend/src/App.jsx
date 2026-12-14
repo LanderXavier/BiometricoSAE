@@ -7,6 +7,8 @@ import Timbrar from './pages/Timbrar.jsx'
 import Inicio from './pages/Inicio.jsx'
 import Cuenta from './pages/Cuenta.jsx'
 import Registros from './pages/Registros.jsx'
+import Permisos from './pages/Permisos.jsx'
+import PermisoForm from './pages/PermisoForm.jsx'
 import Users from './pages/Users.jsx'
 import UserForm from './pages/UserForm.jsx'
 import Horarios from './pages/Horarios.jsx'
@@ -42,7 +44,13 @@ const FORMS = {
   '/areas/:id/editar': <CatalogoForm tipo="areas" />,
   '/roles/nuevo': <CatalogoForm tipo="roles" />,
   '/roles/:id/editar': <CatalogoForm tipo="roles" />,
+  '/permisos/nuevo': <PermisoForm />,
+  '/permisos/:id/editar': <PermisoForm />,
 }
+
+// Formularios que también abre el empleado; el resto es solo del admin
+const PARA_TODOS = ['/permisos/nuevo', '/permisos/:id/editar']
+const guard = (path, el) => (PARA_TODOS.includes(path) ? el : admin(el))
 
 export default function App() {
   const location = useLocation()
@@ -62,11 +70,12 @@ export default function App() {
           <Route path="/cuenta" element={<Cuenta />} />
           <Route path="/timbrar" element={<Timbrar />} />
           <Route path="/registros" element={<Registros />} />
+          <Route path="/permisos" element={<Permisos />} />
           <Route path="/empleados" element={admin(<Users />)} />
           <Route path="/horarios" element={admin(<Horarios />)} />
           <Route path="/areas" element={admin(<CatalogoList tipo="areas" />)} />
           <Route path="/roles" element={admin(<CatalogoList tipo="roles" />)} />
-          {Object.entries(FORMS).map(([path, form]) => <Route key={path} path={path} element={admin(form)} />)}
+          {Object.entries(FORMS).map(([path, form]) => <Route key={path} path={path} element={guard(path, form)} />)}
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
@@ -74,7 +83,7 @@ export default function App() {
       {background && (
         <Routes>
           {Object.entries(FORMS).map(([path, form]) => (
-            <Route key={path} path={path} element={<PrivateRoute>{admin(<Drawer>{form}</Drawer>)}</PrivateRoute>} />
+            <Route key={path} path={path} element={<PrivateRoute>{guard(path, <Drawer>{form}</Drawer>)}</PrivateRoute>} />
           ))}
         </Routes>
       )}

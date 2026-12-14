@@ -86,6 +86,8 @@ class HorarioIn(BaseModel):
     regreso_almuerzo: time
     salida: time
     minutos_almuerzo: int = Field(default=30, ge=1, le=240)
+    minutos_tolerancia: int = Field(default=5, ge=0, le=120)
+    minutos_cierre: int = Field(default=5, ge=0, le=240)
     is_active: bool = False
 
     @model_validator(mode="after")
@@ -127,8 +129,6 @@ class BiometricoOut(BaseModel):
     atraso: bool
     exceso_almuerzo: bool
     salida_automatica: bool
-    aviso_estado: str | None
-    aviso_nota: str | None
     user: UserBrief
 
 
@@ -138,13 +138,6 @@ class Hoy(BaseModel):
     registro: BiometricoOut | None
     # Marca que registrará el próximo timbrado; None si la jornada ya está completa
     siguiente: Marca | None
-    # Última salida que el sistema cerró solo y que el empleado aún no respondió o sigue pendiente
-    olvido: BiometricoOut | None
-
-
-class AvisoIn(BaseModel):
-    horas_extra: bool
-    nota: str = Field(default="", max_length=300)
 
 
 class SalidaIn(BaseModel):
@@ -157,9 +150,62 @@ class Dashboard(BaseModel):
     empleados_activos: int
     registros: list[BiometricoOut]
     sin_ingreso: list[UserBrief]
-    avisos: list[BiometricoOut]
+    permisos_pendientes: int
 
 
 class PasswordIn(BaseModel):
     actual: str
     nueva: str = Field(min_length=8, max_length=72)
+
+
+# Permisos y notificaciones
+class PermisoIn(BaseModel):
+    fecha: date
+    hora_desde: time | None = None
+    hora_hasta: time | None = None
+    motivo: str = Field(min_length=3, max_length=300)
+
+    @model_validator(mode="after")
+    def check_horas(self):
+        if (self.hora_desde is None) != (self.hora_hasta is None):
+            raise ValueError("Indica las dos horas, o ninguna para pedir el día completo")
+        if self.hora_desde and self.hora_desde >= self.hora_hasta:
+            raise ValueError("La hora de fin debe ser después de la hora de inicio")
+        return self
+
+
+class PermisoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    fecha: date
+    hora_desde: time | None
+    hora_hasta: time | None
+    motivo: str
+    estado: str
+    created_at: datetime
+    user: UserBrief
+    revisor: UserBrief | None
+
+
+class RevisarIn(BaseModel):
+    aprobado: bool
+
+
+class PushSubIn(BaseModel):
+    endpoint: str = Field(max_length=1000, pattern=r"^https://")
+    p256dh: str = Field(max_length=200)
+    auth: str = Field(max_length=100)
+
+
+class PushSubOut(BaseModel):
+    endpoint: str
+
+
+class NotificacionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    mensaje: str
+    leida: bool
+    created_at: datetime

@@ -48,6 +48,7 @@ export default function Horarios() {
               <th scope="col">Regreso hasta</th>
               <th scope="col">Salida desde</th>
               <th scope="col">Tiempo de almuerzo</th>
+              <th scope="col">Tolerancia / cierre</th>
               <th scope="col">Estado</th>
               <th scope="col"><span className="sr-only">Acciones</span></th>
             </tr>
@@ -60,6 +61,7 @@ export default function Horarios() {
                 <td data-label="Regreso hasta" className="num">{formatHora(h.regreso_almuerzo)}</td>
                 <td data-label="Salida desde" className="num">{formatHora(h.salida)}</td>
                 <td data-label="Tiempo de almuerzo" className="num">{h.minutos_almuerzo} min</td>
+                <td data-label="Tolerancia / cierre" className="num">{h.minutos_tolerancia} / {h.minutos_cierre} min</td>
                 <td data-label="Estado">
                   <span className={`tag ${h.is_active ? 'tag-activo' : 'tag-inactivo'}`}>{h.is_active ? 'Activo' : 'Inactivo'}</span>
                 </td>

@@ -37,12 +37,14 @@ def registro_del_dia(db: Session, user_id: int, ahora: datetime) -> models.Biome
     ))
 
 
-# La salida se puede marcar hasta una hora después de la del horario; pasado eso el sistema la cierra sola
-MARGEN_SALIDA = timedelta(hours=1)
+def limite_ingreso(fecha, horario: models.Horario) -> datetime:
+    """Hasta esta hora el ingreso no cuenta como atraso (hora de ingreso + tolerancia)."""
+    return datetime.combine(fecha, horario.hora_ingreso) + timedelta(minutes=horario.minutos_tolerancia)
 
 
 def limite_salida(fecha, horario: models.Horario) -> datetime:
-    return datetime.combine(fecha, horario.salida) + MARGEN_SALIDA
+    """Pasada esta hora el sistema pone la salida a quien no la marcó (no hay horas extra)."""
+    return datetime.combine(fecha, horario.salida) + timedelta(minutes=horario.minutos_cierre)
 
 
 def cerrar_olvidados(db: Session, ahora: datetime):
@@ -64,16 +66,6 @@ def cerrar_olvidados(db: Session, ahora: datetime):
         reg.salida_automatica = True
     if cerrados:
         db.commit()
-
-
-def olvido_reciente(db: Session, user_id: int, ahora: datetime) -> models.Biometrico | None:
-    """Última salida automática de la semana que el empleado no ha respondido o que sigue pendiente."""
-    return db.scalar(select(models.Biometrico).where(
-        models.Biometrico.user_id == user_id,
-        models.Biometrico.salida_automatica.is_(True),
-        models.Biometrico.fecha >= ahora.date() - timedelta(days=7),
-        (models.Biometrico.aviso_estado.is_(None)) | (models.Biometrico.aviso_estado == "pendiente"),
-    ).order_by(models.Biometrico.fecha.desc()).limit(1))
 
 
 def siguiente_marca(reg: models.Biometrico | None, horario: models.Horario, ahora: datetime) -> str | None:
@@ -106,13 +98,13 @@ def timbrar(db: Session, user: models.User, lugar: str, ahora: datetime) -> mode
     limite = limite_salida(ahora.date(), horario)
     if marca == "ingreso" and ahora > limite:
         raise error(422, f"La jornada de hoy ya terminó (se podía marcar hasta las {hhmm(limite)}). "
-                         "Si estás trabajando fuera de horario, avísale al administrador.")
+                         "Si necesitas faltar o salir antes, pide un permiso.")
 
     if marca == "ingreso":
         # Llegar tarde no bloquea el ingreso: queda marcado como atraso
         reg = models.Biometrico(
             user_id=user.id, fecha=ahora.date(), lugar=lugar, ingreso=ahora,
-            atraso=hora > horario.hora_ingreso,
+            atraso=ahora > limite_ingreso(ahora.date(), horario),
         )
         db.add(reg)
 

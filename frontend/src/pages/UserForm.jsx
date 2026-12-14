@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import api, { getErrorMessage } from '../api'
 import { useAuth } from '../auth.jsx'
 import { CancelButton, FormHeader, useDrawer } from '../components/Drawer.jsx'
+import Opciones from '../components/Opciones.jsx'
 import { ErrorMessage, Loading } from '../components/Status.jsx'
 
 const emptyForm = {
@@ -66,8 +67,7 @@ export default function UserForm() {
   }, [id, isEdit])
 
   function handleChange(e) {
-    const { name, value, type, checked } = e.target
-    setForm({ ...form, [name]: type === 'checkbox' ? checked : value })
+    setForm({ ...form, [e.target.name]: e.target.value })
   }
 
   // Props comunes de cada campo: valor, cambio y error accesible
@@ -111,7 +111,7 @@ export default function UserForm() {
 
   return (
     <>
-      <FormHeader title={isEdit ? 'Editar empleado' : 'Registrar empleado'} back="/empleados" backText="Volver a empleados" />
+      <FormHeader title={isEdit ? 'Editar empleado' : 'Registrar empleado'} meta={isEdit ? form.username : 'Podrá ingresar con su usuario y contraseña'} back="/empleados" backText="Volver a empleados" />
 
       <form className="panel form" onSubmit={handleSubmit} noValidate>
         {serverError && <ErrorMessage text={serverError} />}
@@ -154,16 +154,19 @@ export default function UserForm() {
           </Field>
         </div>
 
-        <div className="field field-check field-check-inline">
-          <input id="is_admin" name="is_admin" type="checkbox" checked={form.is_admin} onChange={handleChange} disabled={esYo} />
-          <label htmlFor="is_admin">Puede administrar el sistema</label>
-        </div>
+        <Opciones name="is_admin" legend="Tipo de usuario" value={form.is_admin} disabled={esYo}
+          onChange={(v) => setForm({ ...form, is_admin: v })} opciones={[
+            [false, 'Empleado', 'Timbra y pide permisos'],
+            [true, 'Administrador', 'Además gestiona datos y aprueba permisos'],
+          ]} />
         {isEdit && (
-          <div className="field field-check field-check-inline">
-            <input id="is_active" name="is_active" type="checkbox" checked={form.is_active} onChange={handleChange} disabled={esYo} />
-            <label htmlFor="is_active">Empleado activo (si se desactiva, no puede ingresar)</label>
-          </div>
+          <Opciones name="is_active" legend="Estado" value={form.is_active} disabled={esYo}
+            onChange={(v) => setForm({ ...form, is_active: v })} opciones={[
+              [true, 'Activo', 'Puede ingresar al sistema'],
+              [false, 'Inactivo', 'No puede ingresar; sus registros se conservan'],
+            ]} />
         )}
+        {esYo && <p className="hint">No puedes quitarte el rol de administrador ni desactivarte a ti mismo.</p>}
 
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={saving}>

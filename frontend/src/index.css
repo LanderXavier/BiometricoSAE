@@ -72,11 +72,37 @@ button:disabled, input:disabled { cursor: not-allowed; }
 }
 .topbar nav a:hover { color: #fff; border-bottom-color: #5d8796; }
 .topbar nav a.active { color: #fff; font-weight: 600; border-bottom-color: var(--accent); }
-.session { display: flex; align-items: center; gap: 0.75rem; margin-left: auto; }
-.session-user { color: #e6eef1; font-size: 0.9rem; text-decoration: none; padding: 0.5rem 0; }
-.session-user:hover, .session-user.active { color: #fff; text-decoration: underline; }
-/* En escritorio el nombre lleva a Mi cuenta; en móvil el nombre se oculta y aparece este botón */
-.session .btn-cuenta { display: none; }
+
+/* Cuenta: iniciales + nombre; abre Mi cuenta y Cerrar sesión */
+.cuenta { position: relative; margin-left: auto; }
+.cuenta-btn {
+  display: inline-flex; align-items: center; gap: 0.6rem; min-height: 44px; padding: 0 0.5rem 0 0.35rem;
+  background: none; border: 1px solid transparent; border-radius: 999px; color: #e6eef1; font: inherit; font-size: 0.9rem; cursor: pointer;
+}
+.cuenta-btn:hover, .cuenta-btn[aria-expanded="true"] { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.cuenta-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.avatar {
+  display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+  background: var(--accent); color: #fff; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.02em;
+}
+.cuenta-flecha { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s; }
+.cuenta-btn[aria-expanded="true"] .cuenta-flecha { transform: rotate(180deg); }
+.cuenta-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 70; width: 240px; /* sobre la alerta de notificación */
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: 0 10px 30px -8px rgba(29, 39, 51, 0.3); padding: 0.35rem; animation: menu-entra 0.18s ease-out;
+}
+.cuenta-quien { padding: 0.6rem 0.75rem 0.7rem; border-bottom: 1px solid var(--line); margin-bottom: 0.35rem; }
+.cuenta-quien p { margin: 0; }
+.cuenta-opcion {
+  display: flex; align-items: center; gap: 0.65rem; width: 100%; min-height: 44px; padding: 0 0.75rem;
+  background: none; border: 0; border-radius: 4px; color: var(--ink); font: inherit; text-decoration: none; text-align: left; cursor: pointer;
+}
+.cuenta-opcion:hover { background: var(--paper); }
+.cuenta-opcion svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+.cuenta-salir { color: var(--danger); }
+.cuenta-salir svg { color: var(--danger); }
+@keyframes menu-entra { from { opacity: 0; transform: translateY(-4px); } }
 
 .container { max-width: 1100px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
 
@@ -106,13 +132,7 @@ button:disabled, input:disabled { cursor: not-allowed; }
 .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
 .btn-primary:hover { background: var(--primary-dark); border-color: var(--primary-dark); }
 .btn-primary:active { background: #0f2a33; }
-.btn-on-dark { background: transparent; color: #fff; border-color: #5d8796; }
-.btn-on-dark:hover { background: var(--primary); border-color: #fff; }
 /* Cerrar sesión: botón claro sobre la barra oscura para que se lea como botón, con icono de salida */
-.btn-logout { gap: 0.45rem; background: #fff; color: var(--primary-dark); border-color: #fff; }
-.btn-logout:hover { background: #f1dcb8; border-color: #f1dcb8; color: var(--primary-dark); }
-.btn-logout:active { background: #e8c994; }
-.btn-logout svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .btn-danger { color: var(--danger); border-color: var(--danger); }
 .btn-danger:hover { background: var(--danger-bg); border-color: var(--danger); }
 .btn-small { min-height: 36px; padding: 0 0.8rem; font-size: 0.9rem; }
@@ -132,9 +152,6 @@ textarea { resize: vertical; }
 
 .field { margin-bottom: 1.25rem; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
-.field-check { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; margin-top: 1.85rem; }
-.field-check input { width: 20px; height: 20px; min-height: 0; }
-.field-check label { margin: 0; }
 .field-error { color: var(--danger); margin: 0.35rem 0 0; font-size: 0.9rem; }
 .form { max-width: 640px; }
 .form-actions { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.5rem; }
@@ -204,7 +221,6 @@ textarea { resize: vertical; }
 .page-meta { margin: 0.75rem 0 0; color: var(--muted); display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .muted { color: var(--muted); }
 input::placeholder { color: #6b7570; }
-.field-check-inline { margin-top: 0; margin-bottom: 0.5rem; }
 
 /* Timbrar: el reloj es el punto focal de la pantalla; el botón dice qué marca sigue */
 .clock-panel { text-align: center; padding: 2rem 1.5rem; max-width: 640px; margin: 0 auto; }
@@ -251,18 +267,6 @@ input::placeholder { color: #6b7570; }
 .paso-actual .paso-hora { color: var(--review); font-weight: 600; }
 .paso-regla { color: var(--muted); }
 .paso .tag { align-self: flex-start; }
-/* Aviso de salida olvidada: tono cálido (ocre), no de error; es una pregunta, no un regaño */
-.olvido {
-  max-width: 640px; margin: 0 auto 1.5rem; padding: 1.25rem 1.5rem; border-radius: var(--radius);
-  background: var(--review-bg); border: 1px solid #ead1a8; border-left: 4px solid var(--accent);
-}
-.olvido h2 { margin: 0 0 0.5rem; }
-.olvido p { margin: 0 0 1rem; }
-.olvido .field { margin-bottom: 1rem; }
-.olvido-acciones { display: flex; gap: 0.75rem; flex-wrap: wrap; }
-.olvido-enviado { background: var(--success-bg); border-color: #b9d8c2; border-left-color: var(--success); }
-.olvido-enviado p { margin: 0; }
-.olvido-enviado p + p { margin-top: 0.25rem; }
 
 /* Corregir salida (admin) */
 .cell-salida { display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
@@ -276,17 +280,15 @@ input::placeholder { color: #6b7570; }
 .stats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
 .stat {
   display: flex; flex-direction: column; gap: 0.15rem; padding: 1rem 1.25rem;
-  background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--primary);
+  background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--radius); box-shadow: var(--shadow);
 }
-.stat-alerta { border-top-color: var(--accent); }
+/* Hay algo que atender: el número va en ocre y la tarjeta en tono cálido */
+.stat-alerta { background: var(--review-bg); border-color: #ead1a8; }
+.stat-alerta .stat-value { color: var(--review); }
 .stat-value { font-size: 2rem; font-weight: 700; line-height: 1.1; }
 .stat-of { font-size: 1rem; font-weight: 400; color: var(--muted); }
 .stat-label { color: var(--muted); font-size: 0.9rem; }
-.avisos { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
-.aviso-item { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 1rem 1.25rem; border-left: 4px solid var(--accent); }
-.aviso-item p { margin: 0; }
-.aviso-nota { margin-top: 0.35rem !important; font-style: italic; }
 .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .chips li { padding: 0.3rem 0.75rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
 
@@ -343,24 +345,35 @@ input::placeholder { color: #6b7570; }
   .topbar-inner { gap: 0 1rem; padding: 0.5rem 1rem 0; }
   .topbar nav { order: 3; flex-basis: 100%; }
   .topbar nav a { min-height: 48px; }
-  .session { margin-left: auto; }
 }
 
 /* Móvil */
 @media (max-width: 720px) {
-  .session-user { display: none; }
-  .session .btn-cuenta { display: inline-flex; }
+  /* Solo las iniciales: la barra queda en una fila + el menú */
+  .cuenta-nombre, .cuenta-flecha { display: none; }
+  .cuenta-btn { padding: 0 0.3rem; }
   .stats { grid-template-columns: 1fr 1fr; }
-  /* Todos los enlaces visibles, sin scroll lateral: 3 por fila para el admin, 2 para el empleado */
-  .topbar nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 0; }
-  .topbar nav.nav-admin { grid-template-columns: repeat(3, 1fr); }
-  .topbar nav a { justify-content: center; padding: 0 0.25rem; min-height: 44px; }
+  /* Menú en una sola fila que se desliza con el dedo (antes ocupaba hasta 3 filas en el admin) */
+  .topbar-inner { padding: 0.35rem 0.75rem 0; gap: 0 0.5rem; }
+  .topbar nav {
+    margin: 0 -0.75rem; padding: 0 0.75rem; gap: 0.25rem; overflow-x: auto; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 0.75rem, #000 calc(100% - 1.5rem), transparent);
+            mask-image: linear-gradient(to right, transparent 0, #000 0.75rem, #000 calc(100% - 1.5rem), transparent);
+  }
+  .topbar nav::-webkit-scrollbar { display: none; }
+  .topbar nav a { flex: none; min-height: 46px; padding: 0 0.7rem; white-space: nowrap; }
   .container { padding: 1.5rem 1rem 3rem; }
   h1 { font-size: 1.5rem; }
   .page-header { align-items: stretch; }
   .page-header > .btn { width: 100%; }
   .field-row { grid-template-columns: 1fr; }
+  /* En el celular el panel es una hoja a pantalla completa que sube desde abajo */
+  .drawer { width: 100vw; box-shadow: none; }
+  .drawer[open] { transform: translateY(0); }
+  @starting-style { .drawer[open] { transform: translateY(100%); } }
   .drawer-body { padding: 1.25rem 1rem 2rem; }
+  .drawer-close { top: 0.75rem; right: 0.5rem; }
+  /* La alerta de notificación va abajo, cerca del pulgar y sin tapar el menú */
   .drawer .form-actions { margin: 1.5rem -1rem -2rem; padding: 1rem; }
   .drawer .form-actions .btn { flex: 1; }
   /* Fechas lado a lado; los select de admin también, dos por fila */
@@ -393,3 +406,144 @@ input::placeholder { color: #6b7570; }
   .table td.actions .btn { width: 100%; }
   .table .muted { white-space: normal; }
 }
+
+/* Campana de notificaciones (arriba a la izquierda) */
+.notis { position: relative; }
+.notis-btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; background: none; border: 0; border-radius: var(--radius); color: #e6eef1; cursor: pointer;
+}
+.notis-btn:hover, .notis-btn[aria-expanded="true"] { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.notis-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.notis-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.notis-count {
+  position: absolute; top: 4px; right: 2px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  background: var(--accent); color: #fff; font-size: 0.7rem; font-weight: 700; line-height: 18px; text-align: center;
+}
+.notis-panel {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 50; width: min(360px, calc(100vw - 2rem));
+  max-height: 70vh; overflow-y: auto; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.notis-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.35rem 0.5rem 0.35rem 1rem; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.notis-titulo { margin: 0; font-weight: 600; }
+.notis-limpiar { min-height: 36px; padding: 0 0.6rem; background: none; border: 0; border-radius: 4px; color: var(--primary); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.notis-limpiar:hover { background: #eef3f4; }
+.notis-vacio { margin: 0; padding: 1rem; color: var(--muted); }
+.notis-panel ul { list-style: none; margin: 0; padding: 0; }
+.notis-panel li + li { border-top: 1px solid var(--line); }
+.notis-panel li { display: flex; align-items: flex-start; }
+.notis-panel a { flex: 1; min-width: 0; display: block; padding: 0.75rem 0.25rem 0.75rem 1rem; color: var(--ink); text-decoration: none; font-size: 0.9rem; }
+.notis-borrar {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: 0.4rem 0.35rem 0 0;
+  background: none; border: 0; border-radius: 4px; color: var(--muted); cursor: pointer;
+}
+.notis-borrar:hover { background: #eeebe3; color: var(--danger); }
+.notis-borrar svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.notis-push { margin: 0; padding: 0.85rem 1rem 1rem; border-top: 1px solid var(--line); background: var(--paper); font-size: 0.85rem; color: var(--muted); }
+.notis-push p { margin: 0 0 0.6rem; }
+.notis-panel a:hover { background: var(--paper); }
+.notis-panel li.notis-nueva { background: var(--review-bg); }
+.notis-nueva a::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 0.5rem; border-radius: 50%; background: var(--accent); vertical-align: 0.1em; }
+.notis-fecha { display: block; margin-top: 0.25rem; color: var(--muted); font-size: 0.8rem; }
+
+/* Alerta de notificación nueva: aparece arriba a la derecha dentro de la app y se va sola */
+.notis-alerta {
+  position: fixed; top: 72px; right: 1rem; z-index: 60; width: min(380px, calc(100vw - 2rem));
+  display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.9rem 0.9rem 0.9rem 1rem;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+  border-radius: var(--radius); box-shadow: 0 10px 30px -8px rgba(29, 39, 51, 0.3);
+  animation: notis-entra 0.3s ease-out;
+}
+.notis-alerta > svg { flex: none; width: 36px; height: 36px; padding: 8px; border-radius: 50%; background: var(--review-bg); fill: none; stroke: var(--review); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.notis-alerta p { flex: 1; margin: 0.45rem 0 0; font-size: 0.92rem; }
+.notis-alerta .btn { margin-top: 0.15rem; }
+.notis-alerta-cerrar { flex: none; display: inline-flex; padding: 0.3rem; background: none; border: 0; border-radius: 4px; color: var(--muted); cursor: pointer; }
+.notis-alerta-cerrar:hover { background: #eeebe3; color: var(--ink); }
+.notis-alerta-cerrar svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+@keyframes notis-entra { from { opacity: 0; transform: translateY(-8px); } }
+
+/* Botón con ícono */
+.btn-icon { gap: 0.45rem; }
+.btn-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+
+/* Opciones grandes tipo tarjeta (día completo / unas horas) */
+.opciones { border: 0; padding: 0; margin: 0 0 1.25rem; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; }
+.opciones legend { font-weight: 600; margin-bottom: 0.6rem; }
+.opcion {
+  position: relative; display: flex; flex-direction: column; gap: 0.2rem; padding: 0.9rem 1rem; margin: 0;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.opcion:hover { border-color: var(--primary); }
+.opcion:has(input:checked) { border-color: var(--primary); background: #eef3f4; box-shadow: inset 0 0 0 1px var(--primary); }
+.opcion:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.opcion input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; pointer-events: none; }
+.opcion-titulo { font-weight: 600; }
+.opcion-desc { color: var(--muted); font-size: 0.85rem; }
+
+/* Filtro por estado */
+.filtro-estado { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+.filtro-estado button {
+  display: inline-flex; align-items: center; gap: 0.45rem; min-height: 38px; padding: 0 0.9rem;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 999px;
+  font: inherit; font-size: 0.9rem; cursor: pointer;
+}
+.filtro-estado button:hover { border-color: var(--primary); }
+.filtro-estado button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+.filtro-estado button span { font-size: 0.8rem; opacity: 0.75; }
+
+/* Lista de permisos */
+.permisos { list-style: none; margin: 0 0 2rem; padding: 0; display: grid; gap: 0.75rem; }
+.permiso {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 1.25rem; align-items: center;
+  padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.permiso-rechazado { opacity: 0.8; }
+.permiso-fecha { display: flex; flex-direction: column; align-items: center; min-width: 64px; padding: 0.4rem 0.6rem; background: var(--paper); border-radius: var(--radius); }
+.permiso-dia { font-size: 1.15rem; font-weight: 700; color: var(--primary-dark); }
+.permiso-anio { font-size: 0.75rem; color: var(--muted); }
+.permiso-info p { margin: 0; }
+.permiso-cuando { font-weight: 600; }
+.permiso-info .row-title + .permiso-cuando { font-weight: 400; color: var(--muted); font-size: 0.9rem; }
+.permiso-motivo { margin-top: 0.2rem !important; color: var(--muted); overflow-wrap: anywhere; }
+.row-sub-inline { font-weight: 400; color: var(--muted); }
+.permiso-estado { display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; text-align: right; }
+.permiso-estado .row-sub { margin: 0; }
+.permiso-acciones { display: flex; gap: 0.4rem; margin-top: 0.25rem; }
+
+@media (max-width: 640px) {
+  .permiso { grid-template-columns: auto 1fr; }
+  .permiso-estado { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; text-align: left; }
+  .permiso-acciones { width: 100%; margin: 0; }
+  .permiso-acciones .btn { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .notis-alerta { animation: none; } }
+
+/* Grupo de campos que se bloquea entero (permiso ya revisado) */
+.form-grupo { border: 0; padding: 0; margin: 0; min-width: 0; }
+.opciones:disabled .opcion, .form-grupo:disabled .opcion { cursor: not-allowed; opacity: 0.65; }
+
+/* Eliminar: separado del resto y con confirmación en el mismo panel */
+.zona-eliminar { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px dashed var(--line); }
+.btn-icon.btn-danger svg { stroke-width: 1.8; }
+.confirmar { padding: 1rem; background: var(--danger-bg); border: 1px solid #e7b9b4; border-radius: var(--radius); }
+.confirmar p { margin: 0 0 0.75rem; color: var(--danger); font-weight: 600; }
+.confirmar-acciones { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.btn-danger-solid { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn-danger-solid:hover { background: #861e15; border-color: #861e15; }
+@media (max-width: 720px) {
+  .confirmar-acciones .btn, .zona-eliminar > .btn { flex: 1; width: 100%; }
+}
+
+/* Celular (va al final para ganarle a las reglas de escritorio de arriba) */
+@media (max-width: 720px) {
+  .notis-alerta { top: auto; bottom: calc(1rem + env(safe-area-inset-bottom)); left: 0.75rem; right: 0.75rem; width: auto; }
+  @keyframes notis-entra { from { opacity: 0; transform: translateY(8px); } }
+  /* Filtros en una fila deslizable en vez de dos filas */
+  .filtro-estado { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -1rem 1rem; padding: 0 1rem 0.25rem; }
+  .filtro-estado button { flex: none; }
+  .cuenta-menu { width: min(260px, calc(100vw - 1.5rem)); }
+}
+@media (prefers-reduced-motion: reduce) { .cuenta-menu, .cuenta-flecha { animation: none; transition: none; } }

@@ -119,10 +119,9 @@ export default function Registros() {
                 <td data-label="Regreso"><Hora value={r.regreso_almuerzo} flag={r.exceso_almuerzo && 'Exceso'} /></td>
                 <td data-label="Salida">
                   <span className="cell-salida">
-                    <Hora value={r.salida} flag={r.aviso_estado === 'pendiente' ? 'Horas extra' : r.salida_automatica && 'Automática'} />
+                    <Hora value={r.salida} flag={r.salida_automatica && 'Automática'} />
                     {isAdmin && r.salida && <SalidaEditor registro={r} onSaved={load} />}
                   </span>
-                  {r.aviso_nota && <span className="row-sub">“{r.aviso_nota}”</span>}
                 </td>
               </tr>
             ))}
