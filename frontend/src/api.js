@@ -8,6 +8,11 @@ export function setAccessToken(token) {
   accessToken = token
 }
 
+// Para las peticiones que no pasan por axios (el canal de notificaciones en vivo)
+export function getAccessToken() {
+  return accessToken
+}
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
   withCredentials: true, // envia la cookie httpOnly del refresh token
@@ -79,6 +84,13 @@ export function formatDate(value) {
 export function formatHora(value) {
   if (!value) return ''
   return value.includes('T') ? value.slice(11, 16) : value.slice(0, 5)
+}
+
+// "17:00:00" + 5 -> "17:05" (mismas reglas que el servidor: tolerancia de ingreso y cierre de salida)
+export function sumarMinutos(hora, minutos) {
+  const [h, m] = formatHora(hora).split(':').map(Number)
+  const total = h * 60 + m + minutos
+  return `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
 }
 
 export const MARCAS = {

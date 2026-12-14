@@ -1,83 +1,20 @@
 import { useEffect, useState } from 'react'
-import api, { formatDate, formatHora, getErrorMessage, MARCAS, nombreCompleto } from '../api'
+import api, { formatHora, getErrorMessage, MARCAS, nombreCompleto, sumarMinutos } from '../api'
 import { useAuth } from '../auth.jsx'
 import { ErrorMessage, Loading } from '../components/Status.jsx'
 
 const ORDEN = ['ingreso', 'almuerzo', 'regreso_almuerzo', 'salida']
 
-// Misma regla que el servidor: la salida se puede marcar hasta una hora después de la del horario
-function limiteSalida(h) {
-  const [hh, mm] = formatHora(h.salida).split(':').map(Number)
-  return `${String(hh + 1).padStart(2, '0')}:${String(mm).padStart(2, '0')}`
-}
+// Mismas reglas que el servidor
+const limiteIngreso = (h) => sumarMinutos(h.hora_ingreso, h.minutos_tolerancia)
+const limiteSalida = (h) => sumarMinutos(h.salida, h.minutos_cierre)
 
 // Hora configurada que corresponde a cada marca, para compararla con la registrada
 const HORA_HORARIO = {
-  ingreso: (h) => `hasta las ${formatHora(h.hora_ingreso)}`,
+  ingreso: (h) => `hasta las ${limiteIngreso(h)}`,
   almuerzo: (h) => `desde las ${formatHora(h.almuerzo)}`,
   regreso_almuerzo: (h) => `máx. ${h.minutos_almuerzo} min, hasta las ${formatHora(h.regreso_almuerzo)}`,
   salida: (h) => `de ${formatHora(h.salida)} a ${limiteSalida(h)}`,
-}
-
-// Si el sistema cerró la salida porque el empleado no la marcó, se le pregunta si hizo horas extra
-function OlvidoSalida({ olvido, esHoy, onDone }) {
-  const [extra, setExtra] = useState(false)
-  const [nota, setNota] = useState('')
-  const [sending, setSending] = useState(false)
-  const [error, setError] = useState('')
-  const dia = esHoy ? 'Hoy' : `El ${formatDate(olvido.fecha)}`
-
-  async function responder(horasExtra) {
-    setSending(true)
-    setError('')
-    try {
-      await api.post(`/biometrico/${olvido.id}/aviso`, { horas_extra: horasExtra, nota })
-      await onDone()
-    } catch (err) {
-      setError(getErrorMessage(err))
-      setSending(false)
-    }
-  }
-
-  if (olvido.aviso_estado === 'pendiente') {
-    return (
-      <div className="olvido olvido-enviado" role="status">
-        <p><strong>Tu aviso de horas extra está con el administrador.</strong></p>
-        <p className="small">{dia === 'Hoy' ? 'De hoy' : `Del ${formatDate(olvido.fecha)}`}. Él pondrá tu hora real de salida; no tienes que hacer nada más.</p>
-      </div>
-    )
-  }
-
-  return (
-    <section className="olvido" aria-labelledby="olvido-titulo">
-      <h2 id="olvido-titulo">¿Se te pasó marcar la salida?</h2>
-      <p>
-        {dia} no alcanzaste a marcarla, así que la registramos a las <strong>{formatHora(olvido.salida)}</strong>,
-        la hora de tu horario. ¿Te quedaste trabajando más tiempo?
-      </p>
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
-      {!extra ? (
-        <div className="olvido-acciones">
-          <button type="button" className="btn btn-primary" onClick={() => setExtra(true)} disabled={sending}>Sí, hice horas extra</button>
-          <button type="button" className="btn" onClick={() => responder(false)} disabled={sending}>No, salí a mi hora</button>
-        </div>
-      ) : (
-        <>
-          <div className="field">
-            <label htmlFor="nota">¿Hasta qué hora te quedaste y en qué? <span className="optional">(opcional)</span></label>
-            <textarea id="nota" rows={2} maxLength={300} value={nota} onChange={(e) => setNota(e.target.value)}
-              placeholder="Ej.: hasta las 19:30, cerrando el informe mensual" />
-          </div>
-          <div className="olvido-acciones">
-            <button type="button" className="btn btn-primary" onClick={() => responder(true)} disabled={sending}>
-              {sending ? 'Enviando…' : 'Avisar al administrador'}
-            </button>
-            <button type="button" className="btn" onClick={() => setExtra(false)} disabled={sending}>Volver</button>
-          </div>
-        </>
-      )}
-    </section>
-  )
 }
 
 // El reloj muestra la hora del servidor: se calcula la diferencia una vez y se suma al reloj del equipo
@@ -144,11 +81,10 @@ export default function Timbrar() {
   if (loading && !hoy) return <Loading text="Cargando tu jornada…" />
   if (error) return <ErrorMessage text={error} onRetry={load} />
 
-  const { horario, registro, siguiente, olvido } = hoy
+  const { horario, registro, siguiente } = hoy
   const reloj = now?.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
   const fecha = now?.toLocaleDateString('es-EC', { weekday: 'long', day: 'numeric', month: 'long' })
-  // Misma regla que el servidor: atraso si la hora supera la de ingreso
-  const atrasado = horario && siguiente === 'ingreso' && reloj > `${formatHora(horario.hora_ingreso)}:00`
+  const atrasado = horario && siguiente === 'ingreso' && reloj > `${limiteIngreso(horario)}:00`
   // Pasado el límite de salida ya no se puede abrir la jornada (el servidor también lo rechaza)
   const jornadaTerminada = horario && siguiente === 'ingreso' && reloj > `${limiteSalida(horario)}:00`
 
@@ -160,8 +96,6 @@ export default function Timbrar() {
           <p className="page-meta">{nombreCompleto(user)}{user.area && ` · ${user.area.iniciales}`}{user.rol && ` · ${user.rol.role_name}`}</p>
         </div>
       </div>
-
-      {olvido && <OlvidoSalida olvido={olvido} esHoy={olvido.id === registro?.id} onDone={load} />}
 
       <section className="panel clock-panel" aria-labelledby="reloj-titulo">
         <h2 id="reloj-titulo" className="sr-only">Registrar marca</h2>
@@ -186,7 +120,7 @@ export default function Timbrar() {
         {!hecho && jornadaTerminada && (
           <p className="jornada-fin">
             La jornada de hoy ya terminó (se podía marcar hasta las {limiteSalida(horario)}).
-            Mañana podrás marcar tu ingreso. Si estás trabajando fuera de horario, avísale al administrador.
+            Mañana podrás marcar tu ingreso.
           </p>
         )}
 
@@ -206,13 +140,13 @@ export default function Timbrar() {
               <p className="muted">Lugar de trabajo hoy: <strong>{registro.lugar === 'oficina' ? 'Oficina' : 'Domicilio'}</strong></p>
             )}
             {atrasado && (
-              <p className="aviso-atraso">Ya pasó la hora de ingreso ({formatHora(horario.hora_ingreso)}). Si marcas ahora quedará como atraso.</p>
+              <p className="aviso-atraso">Ya pasó la hora de ingreso ({limiteIngreso(horario)}). Si marcas ahora quedará como atraso.</p>
             )}
             <button type="button" className="btn btn-primary btn-timbrar" onClick={handleTimbrar} disabled={sending}>
               {sending ? 'Registrando…' : `Registrar ${MARCAS[siguiente].toLowerCase()}`}
             </button>
             <p className="hint">
-              {siguiente === 'salida' ? `Puedes marcar la salida hasta las ${limiteSalida(horario)}. ` : ''}La hora la registra el sistema.
+              {siguiente === 'salida' ? `Si no marcas la salida hasta las ${limiteSalida(horario)}, el sistema la registra solo. ` : ''}La hora la registra el sistema.
             </p>
           </>
         )}

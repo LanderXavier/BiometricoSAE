@@ -144,40 +144,97 @@ def test_refresh_reusado_al_instante_no_cierra_sesiones(client):
         auth_router.REFRESH_REUSE_GRACE = timedelta(seconds=30)
 
 
-def test_olvido_de_salida_y_horas_extra(client, monkeypatch, admin_headers, base):
+def test_tolerancia_de_ingreso(client, monkeypatch, base):
+    # Con 5 minutos de tolerancia (por defecto), 08:05 todavía es a tiempo
+    assert timbrar_a(client, monkeypatch, base["emp"], "08:05").json()["atraso"] is False
+
+
+def test_tolerancia_configurable(client, monkeypatch, admin_headers, base):
+    horario = client.get("/api/horarios", headers=admin_headers).json()[0]
+    client.put(f"/api/horarios/{horario['id']}", json={**horario, "minutos_tolerancia": 0}, headers=admin_headers)
+    assert timbrar_a(client, monkeypatch, base["emp"], "08:01").json()["atraso"] is True
+
+
+def test_salida_automatica(client, monkeypatch, admin_headers, base):
     emp = base["emp"]
     timbrar_a(client, monkeypatch, emp, "08:00")
-    # Hasta las 18:00 todavía puede marcar la salida
-    monkeypatch.setattr(services, "ahora_local", lambda: datetime(2026, 12, 9, 17, 59))
-    hoy = client.get("/api/biometrico/hoy", headers=emp).json()
-    assert hoy["siguiente"] == "salida" and hoy["olvido"] is None
+    # Hasta las 17:05 todavía puede marcar la salida
+    monkeypatch.setattr(services, "ahora_local", lambda: datetime(2026, 12, 9, 17, 5))
+    assert client.get("/api/biometrico/hoy", headers=emp).json()["siguiente"] == "salida"
 
-    # Pasado el límite, el sistema la cierra a la hora del horario
-    monkeypatch.setattr(services, "ahora_local", lambda: datetime(2026, 12, 9, 18, 1))
+    # Pasado el cierre, el sistema la pone a la hora del horario
+    monkeypatch.setattr(services, "ahora_local", lambda: datetime(2026, 12, 9, 17, 6))
     hoy = client.get("/api/biometrico/hoy", headers=emp).json()
     assert hoy["siguiente"] is None
-    olvido = hoy["olvido"]
-    assert olvido["salida"].endswith("17:00:00") and olvido["salida_automatica"] is True
+    assert hoy["registro"]["salida"].endswith("17:00:00") and hoy["registro"]["salida_automatica"] is True
 
-    # El admin lo ve en su panel apenas el empleado avisa horas extra
-    assert client.get("/api/biometrico/dashboard", headers=emp).status_code == 403
-    r = client.post(f"/api/biometrico/{olvido['id']}/aviso", json={"horas_extra": True, "nota": "Cierre de informe"}, headers=emp)
-    assert r.json()["aviso_estado"] == "pendiente"
-    assert client.post(f"/api/biometrico/{olvido['id']}/aviso", json={"horas_extra": False}, headers=emp).status_code == 409
-    avisos = client.get("/api/biometrico/dashboard", headers=admin_headers).json()["avisos"]
-    assert len(avisos) == 1 and avisos[0]["aviso_nota"] == "Cierre de informe"
+    # El admin puede corregirla
+    reg_id = hoy["registro"]["id"]
+    assert client.put(f"/api/biometrico/{reg_id}/salida", json={"salida": "07:00"}, headers=admin_headers).status_code == 422
+    r = client.put(f"/api/biometrico/{reg_id}/salida", json={"salida": "17:03"}, headers=admin_headers).json()
+    assert r["salida"].endswith("17:03:00") and r["salida_automatica"] is False
 
-    # El admin pone la hora real y el aviso queda resuelto
-    assert client.put(f"/api/biometrico/{olvido['id']}/salida", json={"salida": "07:00"}, headers=admin_headers).status_code == 422
-    r = client.put(f"/api/biometrico/{olvido['id']}/salida", json={"salida": "20:30"}, headers=admin_headers).json()
-    assert r["salida"].endswith("20:30:00") and r["salida_automatica"] is False and r["aviso_estado"] == "resuelto"
-    assert client.get("/api/biometrico/dashboard", headers=admin_headers).json()["avisos"] == []
-    assert client.get("/api/biometrico/hoy", headers=emp).json()["olvido"] is None
+
+def test_permisos_y_notificaciones(client, monkeypatch, admin_headers, base):
+    emp = base["emp"]
+    monkeypatch.setattr(services, "ahora_local", lambda: datetime(2026, 12, 9, 10, 0))
+    pedir = lambda data, h=emp: client.post("/api/permisos", json={"motivo": "Cita médica", **data}, headers=h)
+
+    # Solo a futuro
+    assert pedir({"fecha": "2026-12-08"}).status_code == 422
+    assert pedir({"fecha": "2026-12-09"}).status_code == 422
+    assert pedir({"fecha": "2026-12-09", "hora_desde": "09:00", "hora_hasta": "11:00"}).status_code == 422
+    assert pedir({"fecha": "2026-12-10", "hora_desde": "11:00"}).status_code == 422
+    assert pedir({"fecha": "2026-12-09", "hora_desde": "15:00", "hora_hasta": "16:00"}).status_code == 201
+    p = pedir({"fecha": "2026-12-10"}).json()
+    assert p["estado"] == "pendiente"
+
+    # Al admin le llega la notificación
+    notis = client.get("/api/notificaciones", headers=admin_headers).json()
+    assert len(notis) == 2 and "Ana Mora" in notis[0]["mensaje"] and not notis[0]["leida"]
+    client.post("/api/notificaciones/leidas", headers=admin_headers)
+    assert all(n["leida"] for n in client.get("/api/notificaciones", headers=admin_headers).json())
+
+    # El empleado no aprueba ni ve los de otros
+    assert client.put(f"/api/permisos/{p['id']}/revisar", json={"aprobado": True}, headers=emp).status_code == 403
+    assert client.get("/api/biometrico/dashboard", headers=admin_headers).json()["permisos_pendientes"] == 2
+    r = client.put(f"/api/permisos/{p['id']}/revisar", json={"aprobado": True}, headers=admin_headers).json()
+    assert r["estado"] == "aprobado" and r["revisor"]["nombres"] == "Administrador"
+    assert client.put(f"/api/permisos/{p['id']}/revisar", json={"aprobado": False}, headers=admin_headers).status_code == 409
+    assert "aprobado" in client.get("/api/notificaciones", headers=emp).json()[0]["mensaje"]
+
+    # Un admin no se aprueba a sí mismo
+    propio = pedir({"fecha": "2026-12-11"}, admin_headers).json()
+    assert client.put(f"/api/permisos/{propio['id']}/revisar", json={"aprobado": True}, headers=admin_headers).status_code == 403
+    assert len(client.get("/api/permisos", headers=emp).json()) == 2
+
+
+def test_editar_y_eliminar_permiso(client, monkeypatch, admin_headers, base):
+    emp = base["emp"]
+    monkeypatch.setattr(services, "ahora_local", lambda: datetime(2026, 12, 9, 10, 0))
+    p = client.post("/api/permisos", json={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=emp).json()
+
+    # Mientras está pendiente el dueño lo edita; nadie más
+    r = client.put(f"/api/permisos/{p['id']}", json={"fecha": "2026-12-11", "hora_desde": "08:00", "hora_hasta": "10:00", "motivo": "Trámite"}, headers=emp)
+    assert r.status_code == 200 and r.json()["hora_desde"] == "08:00:00"
+    assert client.put(f"/api/permisos/{p['id']}", json={"fecha": "2026-12-11", "motivo": "X"*5}, headers=admin_headers).status_code == 403
+    assert client.put(f"/api/permisos/{p['id']}", json={"fecha": "2026-12-01", "motivo": "Trámite"}, headers=emp).status_code == 422
+
+    # Revisado ya no se edita, pero sí se elimina
+    client.put(f"/api/permisos/{p['id']}/revisar", json={"aprobado": True}, headers=admin_headers)
+    assert client.put(f"/api/permisos/{p['id']}", json={"fecha": "2026-12-12", "motivo": "Trámite"}, headers=emp).status_code == 409
+    assert client.delete(f"/api/permisos/{p['id']}", headers=emp).status_code == 204
+    assert client.get("/api/permisos", headers=emp).json() == []
+
+    # El admin elimina el de otro y al empleado le llega el aviso
+    otro = client.post("/api/permisos", json={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=emp).json()
+    assert client.delete(f"/api/permisos/{otro['id']}", headers=admin_headers).status_code == 204
+    assert "eliminó tu permiso" in client.get("/api/notificaciones", headers=emp).json()[0]["mensaje"]
 
 
 def test_ingreso_despues_del_limite_rechazado(client, monkeypatch, base):
-    r = timbrar_a(client, monkeypatch, base["emp"], "18:05")
-    assert r.status_code == 422 and "18:00" in r.json()["detail"]
+    r = timbrar_a(client, monkeypatch, base["emp"], "17:06")
+    assert r.status_code == 422 and "17:05" in r.json()["detail"]
 
 
 def test_cambiar_password(client, base):
@@ -187,3 +244,31 @@ def test_cambiar_password(client, base):
     assert client.post("/api/auth/password", json={"actual": "secreta123", "nueva": "nueva12345"}, headers=emp).status_code == 204
     assert client.post("/api/auth/login", data={"username": "ana", "password": "secreta123"}).status_code == 401
     assert client.post("/api/auth/login", data={"username": "ana", "password": "nueva12345"}).status_code == 200
+
+
+def test_borrar_notificaciones(client, monkeypatch, admin_headers, base):
+    monkeypatch.setattr(services, "ahora_local", lambda: datetime(2026, 12, 9, 10, 0))
+    for dia in ("2026-12-10", "2026-12-11", "2026-12-12"):
+        client.post("/api/permisos", json={"fecha": dia, "motivo": "Trámite"}, headers=base["emp"])
+    notis = client.get("/api/notificaciones", headers=admin_headers).json()
+    assert len(notis) == 3
+
+    # Una por una, y nadie borra las de otro
+    assert client.delete(f"/api/notificaciones/{notis[0]['id']}", headers=base["emp"]).status_code == 204
+    assert len(client.get("/api/notificaciones", headers=admin_headers).json()) == 3
+    client.delete(f"/api/notificaciones/{notis[0]['id']}", headers=admin_headers)
+    assert len(client.get("/api/notificaciones", headers=admin_headers).json()) == 2
+    # Todas de una
+    assert client.delete("/api/notificaciones", headers=admin_headers).status_code == 204
+    assert client.get("/api/notificaciones", headers=admin_headers).json() == []
+
+
+def test_suscripcion_push(client, admin_headers, base):
+    sub = {"endpoint": "https://push.example.com/abc", "p256dh": "clave", "auth": "secreto"}
+    assert client.get("/api/push/clave").json() == {"clave": None}  # en tests no hay llaves VAPID
+    assert client.post("/api/push/suscripcion", json={**sub, "endpoint": "http://inseguro"}, headers=base["emp"]).status_code == 422
+    assert client.post("/api/push/suscripcion", json=sub, headers=base["emp"]).status_code == 204
+    # El mismo navegador pasa a otro usuario sin duplicarse
+    assert client.post("/api/push/suscripcion", json=sub, headers=admin_headers).status_code == 204
+    assert client.post("/api/push/baja", json={"endpoint": sub["endpoint"]}, headers=admin_headers).status_code == 204
+    assert client.get("/api/notificaciones/stream").status_code == 401

@@ -31,6 +31,10 @@ services:
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Define ADMIN_PASSWORD en el archivo .env}
       TIMEZONE: ${TIMEZONE:-America/Guayaquil}
+      # Web Push (avisos con la app cerrada). Vacías = solo avisos con la app abierta
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-https://biometrico.kolibits.com}
     ports:
       - "8000:8000"   # Swagger en http://localhost:8000/docs
     depends_on:

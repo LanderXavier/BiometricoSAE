@@ -70,11 +70,44 @@ CREATE TABLE IF NOT EXISTS biometrico (
 
 CREATE INDEX IF NOT EXISTS idx_biometrico_fecha ON biometrico(fecha);
 
--- Salida automática y avisos de horas extra (ADD IF NOT EXISTS: se puede volver a correr en una base existente)
+-- Cambios posteriores (IF NOT EXISTS: se puede volver a correr en una base existente)
 ALTER TABLE biometrico ADD COLUMN IF NOT EXISTS salida_automatica BOOLEAN NOT NULL DEFAULT FALSE;
-ALTER TABLE biometrico ADD COLUMN IF NOT EXISTS aviso_estado VARCHAR(10)
-    CHECK (aviso_estado IN ('sin_extra', 'pendiente', 'resuelto'));
-ALTER TABLE biometrico ADD COLUMN IF NOT EXISTS aviso_nota VARCHAR(300);
+-- aviso_estado y aviso_nota (horas extra) ya no se usan; se dejan en bases viejas para no borrar datos
+ALTER TABLE horarios ADD COLUMN IF NOT EXISTS minutos_tolerancia INTEGER NOT NULL DEFAULT 5 CHECK (minutos_tolerancia >= 0);
+ALTER TABLE horarios ADD COLUMN IF NOT EXISTS minutos_cierre INTEGER NOT NULL DEFAULT 5 CHECK (minutos_cierre >= 0);
+
+-- Permisos: sin horas es el día completo. Los aprueba cualquier administrador menos el que lo pidió.
+CREATE TABLE IF NOT EXISTS permisos (
+    id           SERIAL PRIMARY KEY,
+    user_id      INTEGER      NOT NULL REFERENCES users(id),
+    fecha        DATE         NOT NULL,
+    hora_desde   TIME,
+    hora_hasta   TIME,
+    motivo       VARCHAR(300) NOT NULL,
+    estado       VARCHAR(10)  NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'aprobado', 'rechazado')),
+    revisado_por INTEGER REFERENCES users(id),
+    created_at   TIMESTAMP    NOT NULL DEFAULT NOW(),
+    CHECK ((hora_desde IS NULL AND hora_hasta IS NULL) OR hora_desde < hora_hasta)
+);
+
+CREATE TABLE IF NOT EXISTS notificaciones (
+    id         SERIAL PRIMARY KEY,
+    user_id    INTEGER      NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    mensaje    VARCHAR(300) NOT NULL,
+    leida      BOOLEAN      NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP    NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_notificaciones_user ON notificaciones(user_id, leida);
+
+-- Navegadores suscritos a Web Push (avisos con la app cerrada). Uno por navegador; se borra al cerrar sesión.
+CREATE TABLE IF NOT EXISTS push_subs (
+    id         SERIAL PRIMARY KEY,
+    user_id    INTEGER       NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    endpoint   VARCHAR(1000) NOT NULL UNIQUE,
+    p256dh     VARCHAR(200)  NOT NULL,
+    auth       VARCHAR(100)  NOT NULL,
+    created_at TIMESTAMP     NOT NULL DEFAULT NOW()
+);
 
 -- Datos iniciales
 INSERT INTO areas (nombre, iniciales) VALUES

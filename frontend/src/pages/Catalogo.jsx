@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import api, { getErrorMessage } from '../api'
 import { CancelButton, FormHeader, useDrawer, useDrawerLink } from '../components/Drawer.jsx'
+import Opciones from '../components/Opciones.jsx'
 import { Empty, ErrorMessage, Loading } from '../components/Status.jsx'
 
 const CONFIG = {
@@ -12,7 +13,8 @@ const CONFIG = {
     nueva: '/areas/nueva',
     boton: 'Registrar área',
     creado: 'Área registrada.',
-    inactivo: 'Un área inactiva no se puede asignar a nuevos empleados.',
+    inactivo: 'No se asigna a nuevos empleados',
+    meta: 'Dirección a la que pertenece cada empleado',
     campos: [
       { name: 'iniciales', label: 'Iniciales', hint: 'Ej.: DAI, DAL. Solo letras.', valida: (v) => /^[A-Za-z]{2,10}$/.test(v) || 'Entre 2 y 10 letras, sin espacios.' },
       { name: 'nombre', label: 'Nombre del área', valida: (v) => v.trim().length >= 3 || 'Escribe al menos 3 caracteres.' },
@@ -24,7 +26,8 @@ const CONFIG = {
     nueva: '/roles/nuevo',
     boton: 'Registrar rol',
     creado: 'Rol registrado.',
-    inactivo: 'Un rol inactivo no se puede asignar a nuevos empleados.',
+    inactivo: 'No se asigna a nuevos empleados',
+    meta: 'Cargo del empleado',
     campos: [
       { name: 'role_name', label: 'Nombre del rol', hint: 'Cargo del empleado, p. ej. Director de área.', valida: (v) => v.trim().length >= 3 || 'Escribe al menos 3 caracteres.' },
     ],
@@ -126,8 +129,7 @@ export function CatalogoForm({ tipo }) {
   }, [id, isEdit, tipo])
 
   function handleChange(e) {
-    const { name, value, type, checked } = e.target
-    setForm({ ...form, [name]: type === 'checkbox' ? checked : value })
+    setForm({ ...form, [e.target.name]: e.target.value })
   }
 
   async function handleSubmit(e) {
@@ -162,7 +164,7 @@ export function CatalogoForm({ tipo }) {
 
   return (
     <>
-      <FormHeader title={isEdit ? `Editar ${cfg.singular}` : cfg.boton} back={`/${tipo}`} backText={`Volver a ${cfg.titulo.toLowerCase()}`} />
+      <FormHeader title={isEdit ? `Editar ${cfg.singular}` : cfg.boton} meta={cfg.meta} back={`/${tipo}`} backText={`Volver a ${cfg.titulo.toLowerCase()}`} />
       <form className="panel form" onSubmit={handleSubmit} noValidate>
         {serverError && <ErrorMessage text={serverError} />}
         {cfg.campos.map((c) => (
@@ -177,11 +179,11 @@ export function CatalogoForm({ tipo }) {
               : c.hint && <p id={`${c.name}-ayuda`} className="hint">{c.hint}</p>}
           </div>
         ))}
-        <div className="field field-check field-check-inline">
-          <input id="is_active" name="is_active" type="checkbox" checked={form.is_active} onChange={handleChange} />
-          <label htmlFor="is_active">Activo</label>
-        </div>
-        <p className="hint">{cfg.inactivo}</p>
+        <Opciones name="is_active" legend="Estado" value={form.is_active}
+          onChange={(v) => setForm({ ...form, is_active: v })} opciones={[
+            [true, 'Activo', 'Se puede asignar a empleados'],
+            [false, 'Inactivo', cfg.inactivo],
+          ]} />
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Guardando…' : 'Guardar'}</button>
           <CancelButton to={`/${tipo}`} />

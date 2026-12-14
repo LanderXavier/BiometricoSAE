@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import api, { formatDate, formatHora, getErrorMessage, nombreCompleto } from '../api'
-import SalidaEditor from '../components/SalidaEditor.jsx'
+import api, { formatHora, getErrorMessage, nombreCompleto } from '../api'
 import { Empty, ErrorMessage, Loading } from '../components/Status.jsx'
 
 function estado(r) {
@@ -30,7 +29,7 @@ export default function Inicio() {
   if (error && !data) return <ErrorMessage text={error} onRetry={load} />
   if (!data) return <Loading text="Cargando el resumen del día…" />
 
-  const { registros, sin_ingreso, avisos, empleados_activos, horario } = data
+  const { registros, sin_ingreso, permisos_pendientes, empleados_activos, horario } = data
   const trabajando = registros.filter((r) => !r.salida).length
   const atrasos = registros.filter((r) => r.atraso).length
   const fecha = new Date(data.ahora).toLocaleDateString('es-EC', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -39,7 +38,7 @@ export default function Inicio() {
     { label: 'Ingresaron hoy', value: registros.length, of: empleados_activos },
     { label: 'Trabajando ahora', value: trabajando },
     { label: 'Atrasos', value: atrasos, alert: atrasos > 0 },
-    { label: 'Avisos de horas extra', value: avisos.length, alert: avisos.length > 0 },
+    { label: 'Permisos por aprobar', value: permisos_pendientes, alert: permisos_pendientes > 0 },
   ]
 
   return (
@@ -69,27 +68,12 @@ export default function Inicio() {
         ))}
       </ul>
 
-      <section aria-labelledby="avisos-titulo">
-        <h2 id="avisos-titulo">Avisos de horas extra</h2>
-        {avisos.length === 0 ? (
-          <p className="muted">No hay avisos pendientes.</p>
-        ) : (
-          <ul className="avisos">
-            {avisos.map((r) => (
-              <li key={r.id} className="panel aviso-item">
-                <div>
-                  <p className="row-title">{nombreCompleto(r.user)}</p>
-                  <p className="small muted">
-                    {formatDate(r.fecha)} · ingresó {formatHora(r.ingreso)} · el sistema cerró a las {formatHora(r.salida)}
-                  </p>
-                  {r.aviso_nota && <p className="aviso-nota">“{r.aviso_nota}”</p>}
-                </div>
-                <SalidaEditor registro={r} onSaved={load} label="Poner hora real" />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {permisos_pendientes > 0 && (
+        <div className="alert alert-info" role="status">
+          <span>Hay {permisos_pendientes} {permisos_pendientes === 1 ? 'permiso' : 'permisos'} esperando aprobación.</span>
+          <Link to="/permisos" className="btn btn-small">Revisar permisos</Link>
+        </div>
+      )}
 
       <section aria-labelledby="hoy-titulo">
         <h2 id="hoy-titulo">Jornada de hoy</h2>

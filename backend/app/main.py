@@ -8,7 +8,7 @@ from app import models
 from app.auth import hash_password
 from app.config import ADMIN_PASSWORD, ADMIN_USERNAME, CORS_ORIGINS
 from app.database import SessionLocal
-from app.routers import auth, biometrico, catalogos, horarios, users
+from app.routers import auth, biometrico, catalogos, horarios, permisos, users
 
 
 def create_first_admin():
@@ -48,3 +48,6 @@ app.include_router(catalogos.areas)
 app.include_router(catalogos.roles)
 app.include_router(horarios.router)
 app.include_router(biometrico.router)
+app.include_router(permisos.permisos)
+app.include_router(permisos.notificaciones)
+app.include_router(permisos.push_router)

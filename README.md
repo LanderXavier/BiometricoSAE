@@ -42,6 +42,18 @@ Para empezar de cero (**borra todos los datos**): `docker compose down -v && doc
 | `TIMEZONE` | Zona horaria de las marcaciones | `America/Guayaquil` |
 | `APP_PORT` | Puerto de la aplicación | `8080` |
 
+### Avisos con la app cerrada (Web Push)
+
+Necesitan un par de llaves VAPID en el `.env` (sin ellas la app funciona igual, pero los avisos solo llegan con la página abierta):
+
+```bash
+docker compose exec backend python scripts/vapid.py >> .env   # o backend/.venv/bin/python backend/scripts/vapid.py
+docker compose up -d backend
+```
+
+No cambies las llaves después: los dispositivos ya suscritos dejarían de recibir avisos y tendrían que activarlos de nuevo.
+En iPhone el push solo funciona si la app se agrega a la pantalla de inicio (Compartir → Agregar a inicio, iOS 16.4+).
+
 ### Desarrollo sin Docker
 
 ```bash
@@ -59,6 +71,9 @@ cd frontend && npm ci && npm run dev               # http://localhost:5173 (redi
 |----------|:--------:|:-------------:|
 | **Timbrar**: reloj, lugar (oficina o domicilio) y botón con la siguiente marca | ✓ | ✓ |
 | **Mis registros / Registros**: historial con filtro por fechas | solo los suyos | todos, con filtro por área y empleado |
+| **Permisos**: pedir permiso para un día o unas horas futuras | ✓ | además aprueba o rechaza los de los demás |
+| **Notificaciones** (campana arriba a la izquierda): llegan al instante sin recargar; se borran una por una o todas | ✓ | ✓ |
+| **Avisos en el celular** con la app cerrada (Web Push): botón "Activar en este dispositivo" en la campana | ✓ | ✓ |
 | **Empleados**: registrar, editar, desactivar | | ✓ |
 | **Horarios**: registrar, editar, elegir el activo | | ✓ |
 | **Áreas** y **Roles**: registrar, editar, activar o desactivar | | ✓ |
@@ -76,10 +91,10 @@ timbrar cambiando el reloj de su equipo.
 
 | Marca | Regla | Si no se cumple |
 |-------|-------|-----------------|
-| Ingreso | Se guarda el lugar (oficina o domicilio). Hasta `hora_ingreso` es a tiempo | Se registra igual, marcado como **atraso** |
+| Ingreso | Se guarda el lugar (oficina o domicilio). Hasta `hora_ingreso` + `minutos_tolerancia` (5 por defecto: 08:05) es a tiempo | Se registra igual, marcado como **atraso** |
 | Salida a almuerzo | Desde `almuerzo` | Se rechaza: "El almuerzo se puede marcar desde las 13:00" |
 | Regreso de almuerzo | Antes de `regreso_almuerzo` y sin pasar de `minutos_almuerzo` (30) desde la salida a almorzar | Se registra igual, marcado como **exceso** de almuerzo |
-| Salida | Desde `salida` | Se rechaza: "La salida se puede marcar desde las 17:00" |
+| Salida | Desde `salida`. No hay horas extra: si no la marca, pasados `minutos_cierre` (5 por defecto) el sistema la registra a la hora de `salida` como **automática** | Se rechaza: "La salida se puede marcar desde las 17:00" |
 | Quinta marca | | Se rechaza: "Ya registraste tu salida de hoy" |
 | Sin horario activo | | Se rechaza y se pide al admin que configure uno |
 
@@ -90,6 +105,13 @@ Dos decisiones que conviene confirmar con quien pidió el sistema:
 2. **Si no salió a almorzar** y ya pasó la hora de fin de almuerzo, la siguiente marca es directamente la salida.
 
 Solo hay **un horario activo**: al activar uno se desactivan los demás.
+
+**Permisos**: solo para un día posterior o una hora que todavía no llega. Al pedirlo se notifica a todos los
+administradores; cualquiera lo aprueba o rechaza, menos el que lo pidió, y el empleado recibe la respuesta en
+sus notificaciones. Un permiso aprobado todavía no cambia las reglas del timbrado (por ejemplo, no quita el atraso).
+
+**Base existente**: `schema.sql` solo corre al crear el volumen. Para aplicar estos cambios sin borrar datos:
+`docker compose exec -T db psql -U sae -d biometrico < backend/sql/schema.sql`.
 
 ---
 
@@ -106,8 +128,10 @@ roles ──┘
 | `areas` | `nombre`, `iniciales` (DAI, DAL), `is_active` |
 | `roles` | `role_name` (Gestor técnico de expediente, Director de área), `is_active` |
 | `users` | `nombres`, `apellidos`, `fecha_nac`, `email`, `contacto`, `username`, `password_hash`, `id_area`, `id_rol`, `is_admin`, `is_active` |
-| `horarios` | `hora_ingreso`, `almuerzo`, `regreso_almuerzo`, `salida`, `minutos_almuerzo`, `is_active` |
-| `biometrico` | `user_id`, `fecha`, `lugar`, `ingreso`, `almuerzo`, `regreso_almuerzo`, `salida`, `atraso`, `exceso_almuerzo` |
+| `horarios` | `hora_ingreso`, `almuerzo`, `regreso_almuerzo`, `salida`, `minutos_almuerzo`, `minutos_tolerancia`, `minutos_cierre`, `is_active` |
+| `biometrico` | `user_id`, `fecha`, `lugar`, `ingreso`, `almuerzo`, `regreso_almuerzo`, `salida`, `atraso`, `exceso_almuerzo`, `salida_automatica` |
+| `permisos` | `user_id`, `fecha`, `hora_desde`/`hora_hasta` (vacías = día completo), `motivo`, `estado`, `revisado_por` |
+| `notificaciones` | `user_id`, `mensaje`, `leida` |
 
 - **Rol** es el cargo del empleado. El permiso para administrar es otro campo, `users.is_admin`, para que
   un cargo no dé acceso por sí solo.
