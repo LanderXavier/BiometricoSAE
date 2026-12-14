@@ -5,16 +5,16 @@ import { ErrorMessage, Loading } from '../components/Status.jsx'
 
 const ORDEN = ['ingreso', 'almuerzo', 'regreso_almuerzo', 'salida']
 
-// Mismas reglas que el servidor
+// Mismas reglas que el servidor. La tolerancia y el cierre son internos: al empleado solo se le muestran las horas oficiales
 const limiteIngreso = (h) => sumarMinutos(h.hora_ingreso, h.minutos_tolerancia)
 const limiteSalida = (h) => sumarMinutos(h.salida, h.minutos_cierre)
 
 // Hora configurada que corresponde a cada marca, para compararla con la registrada
 const HORA_HORARIO = {
-  ingreso: (h) => `hasta las ${limiteIngreso(h)}`,
+  ingreso: (h) => `hasta las ${formatHora(h.hora_ingreso)}`,
   almuerzo: (h) => `desde las ${formatHora(h.almuerzo)}`,
   regreso_almuerzo: (h) => `máx. ${h.minutos_almuerzo} min, hasta las ${formatHora(h.regreso_almuerzo)}`,
-  salida: (h) => `de ${formatHora(h.salida)} a ${limiteSalida(h)}`,
+  salida: (h) => `desde las ${formatHora(h.salida)}`,
 }
 
 // El reloj muestra la hora del servidor: se calcula la diferencia una vez y se suma al reloj del equipo
@@ -119,7 +119,7 @@ export default function Timbrar() {
 
         {!hecho && jornadaTerminada && (
           <p className="jornada-fin">
-            La jornada de hoy ya terminó (se podía marcar hasta las {limiteSalida(horario)}).
+            La jornada de hoy ya terminó.
             Mañana podrás marcar tu ingreso.
           </p>
         )}
@@ -140,13 +140,13 @@ export default function Timbrar() {
               <p className="muted">Lugar de trabajo hoy: <strong>{registro.lugar === 'oficina' ? 'Oficina' : 'Domicilio'}</strong></p>
             )}
             {atrasado && (
-              <p className="aviso-atraso">Ya pasó la hora de ingreso ({limiteIngreso(horario)}). Si marcas ahora quedará como atraso.</p>
+              <p className="aviso-atraso">Ya pasó la hora de ingreso ({formatHora(horario.hora_ingreso)}). Si marcas ahora quedará como atraso.</p>
             )}
             <button type="button" className="btn btn-primary btn-timbrar" onClick={handleTimbrar} disabled={sending}>
               {sending ? 'Registrando…' : `Registrar ${MARCAS[siguiente].toLowerCase()}`}
             </button>
             <p className="hint">
-              {siguiente === 'salida' ? `Si no marcas la salida hasta las ${limiteSalida(horario)}, el sistema la registra solo. ` : ''}La hora la registra el sistema.
+              La hora la registra el sistema.
             </p>
           </>
         )}
