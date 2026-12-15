@@ -390,3 +390,9 @@ def test_username_from_name_and_area(client, admin_headers, base):
     client.put(f"/api/areas/{other['id']}", json={"nombre": "Certificación", "iniciales": "DCE"}, headers=admin_headers)
     assert client.get(f"/api/users/{first['id']}", headers=admin_headers).json()["username"] == "LanderLopez_DCE"
     assert auth(client, "landerlopez_dce", "secreta123")
+
+
+def test_admin_keeps_username(client, admin_headers, base):
+    me = client.get("/api/auth/me", headers=admin_headers).json()
+    r = client.put(f"/api/users/{me['id']}", json={"id_area": base["area"]["id"]}, headers=admin_headers).json()
+    assert r["username"] == "admin"

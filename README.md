@@ -115,7 +115,8 @@ todas las áreas), `jefatura` (directores y responsables de unidad: los únicos 
 
 **Usuario de ingreso**: lo arma el sistema con el primer nombre, el primer apellido y las iniciales del área
 (Lander López en DAC → `LanderLopez_DAC`; si se repite, `LanderLopez2_DAC`). Se actualiza solo al cambiar el nombre,
-el área o las iniciales del área, y al ingresar no importan las mayúsculas.
+el área o las iniciales del área, y al ingresar no importan las mayúsculas. La cuenta `admin` del sistema conserva
+su usuario.
 
 **Eliminar**: empleados, horarios, áreas y roles se eliminan desde su formulario de edición, solo si no tienen datos
 ligados (un área o rol sin empleados, un horario que no es el activo, un empleado sin marcaciones). Si los tienen, se

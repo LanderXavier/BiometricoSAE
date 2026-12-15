@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import models
-from app.config import TIMEZONE
+from app.config import ADMIN_USERNAME, TIMEZONE
 
 
 def username_for(db: Session, user: models.User) -> str:
@@ -26,6 +26,9 @@ def username_for(db: Session, user: models.User) -> str:
         plain = unicodedata.normalize("NFKD", first).encode("ascii", "ignore").decode()
         return re.sub(r"[^A-Za-z0-9]", "", plain).capitalize()
 
+    # La cuenta del administrador del sistema conserva su usuario fijo (admin)
+    if user.username and user.username.lower() == ADMIN_USERNAME.lower():
+        return user.username
     base = word(user.nombres) + word(user.apellidos)
     area = db.get(models.Area, user.id_area) if user.id_area else None
     if not base or area is None:
