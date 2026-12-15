@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import api, { formatTime, getErrorMessage, fullName } from '../api'
 import { useAuth } from '../auth.jsx'
 import { CancelButton, FormHeader, useDrawer } from '../components/Drawer.jsx'
+import DeleteZone from '../components/DeleteZone.jsx'
 import Options from '../components/Options.jsx'
 import { ErrorMessage, Loading } from '../components/Status.jsx'
 
@@ -29,7 +30,6 @@ export default function PermissionForm() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(isEdit)
   const [saving, setSaving] = useState(false)
-  const [confirming, setConfirming] = useState(false)
   const byHours = form.tipo === 'horas'
 
   useEffect(() => {
@@ -81,15 +81,13 @@ export default function PermissionForm() {
   }
 
   async function remove() {
-    setSaving(true)
     setError('')
     try {
       await api.delete(`/permisos/${id}`)
       finish('Permiso eliminado.')
     } catch (err) {
       setError(getErrorMessage(err))
-      setSaving(false)
-      setConfirming(false)
+      throw err
     }
   }
 
@@ -140,24 +138,7 @@ export default function PermissionForm() {
           </div>
         </fieldset>
 
-        {canDelete && (
-          <div className="zona-eliminar">
-            {!confirming ? (
-              <button type="button" className="btn btn-danger btn-icon" onClick={() => setConfirming(true)} disabled={saving}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
-                Eliminar permiso
-              </button>
-            ) : (
-              <div className="confirmar" role="alert">
-                <p>¿Eliminar este permiso? No se puede deshacer.</p>
-                <div className="confirmar-acciones">
-                  <button type="button" className="btn btn-danger-solid" onClick={remove} disabled={saving}>{saving ? 'Eliminando…' : 'Sí, eliminar'}</button>
-                  <button type="button" className="btn" onClick={() => setConfirming(false)} disabled={saving}>No</button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+        {canDelete && <DeleteZone label="Eliminar permiso" question="¿Eliminar este permiso?" onDelete={remove} disabled={saving} />}
 
         <div className="form-actions">
           {editable && (

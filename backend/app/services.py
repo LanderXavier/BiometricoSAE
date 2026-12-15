@@ -3,15 +3,48 @@
 Viven aparte de los routers para poder leerlas y probarlas en un solo lugar.
 La hora siempre la decide el servidor (zona de config.TIMEZONE), nunca el navegador.
 """
+import re
+import unicodedata
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import models
 from app.config import TIMEZONE
+
+
+def username_for(db: Session, user: models.User) -> str:
+    """Usuario de ingreso: primer nombre + primer apellido + _ + iniciales del área (Lander López, DAC -> LanderLopez_DAC).
+
+    Si ya existe otra persona igual en la misma área se numera (LanderLopez2_DAC). Sin área se deja el que tenía.
+    """
+    def word(text: str) -> str:
+        first = (text or "").split()[0] if (text or "").strip() else ""
+        plain = unicodedata.normalize("NFKD", first).encode("ascii", "ignore").decode()
+        return re.sub(r"[^A-Za-z0-9]", "", plain).capitalize()
+
+    base = word(user.nombres) + word(user.apellidos)
+    area = db.get(models.Area, user.id_area) if user.id_area else None
+    if not base or area is None:
+        return user.username
+    n = 1
+    while True:
+        candidate = f"{base}{n if n > 1 else ''}_{area.iniciales.upper()}"
+        taken = db.scalar(select(models.User.id).where(
+            func.lower(models.User.username) == candidate.lower(), models.User.id != user.id))
+        if not taken:
+            return candidate
+        n += 1
+
+
+def refresh_usernames(db: Session, users) -> None:
+    # flush tras cada uno: la sesión no hace autoflush y dos iguales podrían quedar con el mismo usuario
+    for user in users:
+        user.username = username_for(db, user)
+        db.flush()
 
 
 def local_now() -> datetime:

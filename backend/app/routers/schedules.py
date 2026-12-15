@@ -39,3 +39,15 @@ def edit(schedule_id: int, data: schemas.ScheduleIn, db: Session = Depends(get_d
     if schedule is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Horario no encontrado")
     return save(db, schedule, data)
+
+
+@router.delete("/{schedule_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove(schedule_id: int, db: Session = Depends(get_db), _=Depends(require_admin)):
+    schedule = db.get(models.Schedule, schedule_id)
+    if schedule is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Horario no encontrado")
+    # Sin horario activo nadie podría timbrar
+    if schedule.is_active:
+        raise HTTPException(status.HTTP_409_CONFLICT, "No se puede eliminar el horario activo. Activa otro primero.")
+    db.delete(schedule)
+    db.commit()

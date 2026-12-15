@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import api, { formatTime, getErrorMessage } from '../api'
 import { CancelButton, FormHeader, useDrawer } from '../components/Drawer.jsx'
+import DeleteZone from '../components/DeleteZone.jsx'
 import Options from '../components/Options.jsx'
 import { ErrorMessage, Loading } from '../components/Status.jsx'
 
@@ -74,6 +75,18 @@ export default function ScheduleForm() {
     }
   }
 
+  async function remove() {
+    setError('')
+    try {
+      await api.delete(`/horarios/${id}`)
+      if (drawer) drawer.close('Horario eliminado.')
+      else navigate('/horarios', { state: { message: 'Horario eliminado.' } })
+    } catch (err) {
+      setError(getErrorMessage(err))
+      throw err
+    }
+  }
+
   if (loading) return <Loading />
 
   return (
@@ -113,6 +126,9 @@ export default function ScheduleForm() {
             [true, 'Sí, activarlo', 'Reemplaza al horario activo'],
             [false, 'No, guardarlo', 'Queda inactivo para después'],
           ]} />
+        {isEdit && (
+          <DeleteZone label="Eliminar horario" question="¿Eliminar este horario? El horario activo no se puede eliminar." onDelete={remove} disabled={saving} />
+        )}
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Guardando…' : 'Guardar horario'}</button>
           <CancelButton to="/horarios" />

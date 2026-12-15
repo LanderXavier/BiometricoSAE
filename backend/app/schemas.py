@@ -53,7 +53,6 @@ class UserCreate(BaseModel):
     fecha_nac: date | None = None
     email: EmailStr
     contacto: str = Field(default="", max_length=30, pattern=r"^[0-9+ ]*$")
-    username: str = Field(min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_.]+$")
     password: str = Field(min_length=8, max_length=72)
     id_area: int
     id_rol: int

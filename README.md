@@ -111,7 +111,15 @@ administradores y al **responsable del área** del empleado (se elige al crear o
 lo aprueba o rechaza, nunca el que lo pidió, y el empleado recibe la respuesta en sus notificaciones. El responsable
 ve en Permisos los de su gente. Cada rol tiene un **nivel**: `ejecutivo` (Director Ejecutivo: aprueba los permisos de
 todas las áreas), `jefatura` (directores y responsables de unidad: los únicos que pueden ser responsables de un área) y
-`operativo` (técnicos y gestores). Un permiso aprobado todavía no cambia las reglas del timbrado (por ejemplo, no quita el atraso).
+`operativo` (técnicos y gestores).
+
+**Usuario de ingreso**: lo arma el sistema con el primer nombre, el primer apellido y las iniciales del área
+(Lander López en DAC → `LanderLopez_DAC`; si se repite, `LanderLopez2_DAC`). Se actualiza solo al cambiar el nombre,
+el área o las iniciales del área, y al ingresar no importan las mayúsculas.
+
+**Eliminar**: empleados, horarios, áreas y roles se eliminan desde su formulario de edición, solo si no tienen datos
+ligados (un área o rol sin empleados, un horario que no es el activo, un empleado sin marcaciones). Si los tienen, se
+desactivan para conservar el historial. Un permiso aprobado todavía no cambia las reglas del timbrado (por ejemplo, no quita el atraso).
 
 **Base existente**: `schema.sql` solo corre al crear el volumen. Para aplicar estos cambios sin borrar datos:
 `docker compose exec -T db psql -U sae -d biometrico < backend/sql/schema.sql`.
