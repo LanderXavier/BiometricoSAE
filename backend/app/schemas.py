@@ -38,6 +38,7 @@ class AreaOut(AreaIn):
 class RolIn(BaseModel):
     role_name: str = Field(min_length=3, max_length=120)
     is_active: bool = True
+    nivel: Literal["ejecutivo", "jefatura", "operativo"] = "operativo"
 
 
 class RolOut(RolIn):

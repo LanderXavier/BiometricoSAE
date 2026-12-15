@@ -20,9 +20,10 @@ export default function Permisos() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   // El admin entra directo a lo que tiene que revisar
-  const [filtro, setFiltro] = useState(user.is_admin ? 'pendiente' : '')
+  const [filtro, setFiltro] = useState(user.is_admin || user.rol?.nivel === 'ejecutivo' ? 'pendiente' : '')
   // ¿Puede aprobar este permiso? Admin o responsable del área del que pide; nunca el propio
-  const puedeAprobar = (p) => p.user.id !== user.id && (user.is_admin || p.user.area?.responsable?.id === user.id)
+  const apruebaTodo = user.is_admin || user.rol?.nivel === 'ejecutivo'
+  const puedeAprobar = (p) => p.user.id !== user.id && (apruebaTodo || p.user.area?.responsable?.id === user.id)
   const [revisando, setRevisando] = useState(null)
 
   function load() {
@@ -49,7 +50,7 @@ export default function Permisos() {
   const contar = (estado) => permisos.filter((p) => !estado || p.estado === estado).length
   const visibles = permisos.filter((p) => !filtro || p.estado === filtro)
   // El admin y el responsable de un área ven permisos de otras personas: se muestra de quién es cada uno
-  const veOtros = user.is_admin || permisos.some((p) => p.user.id !== user.id)
+  const veOtros = apruebaTodo || permisos.some((p) => p.user.id !== user.id)
 
   return (
     <>

@@ -25,6 +25,8 @@ class Rol(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     role_name: Mapped[str] = mapped_column(String(120), unique=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Nivel en la jerarquía: ejecutivo (aprueba permisos de todos), jefatura (puede ser responsable de un área), operativo
+    nivel: Mapped[str] = mapped_column(String(10), default="operativo")
 
 
 class User(Base):

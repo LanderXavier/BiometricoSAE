@@ -303,12 +303,16 @@ def test_responsable_de_area_aprueba(client, monkeypatch, admin_headers, base):
     }, headers=admin_headers).json()
     area = base["area"]
     jefe = nuevo("jefe", area["id"])
+    jefatura = client.post("/api/roles", json={"role_name": "Director de área", "nivel": "jefatura"}, headers=admin_headers).json()
     otra = client.post("/api/areas", json={"nombre": "Laboratorios", "iniciales": "DAL"}, headers=admin_headers).json()
     nuevo("ajeno", otra["id"])
 
     # Responsable inválido y válido
     datos = {"nombre": area["nombre"], "iniciales": area["iniciales"]}
     assert client.put(f"/api/areas/{area['id']}", json={**datos, "responsable_id": 9999}, headers=admin_headers).status_code == 422
+    # Sin cargo de jefatura no puede ser responsable
+    assert client.put(f"/api/areas/{area['id']}", json={**datos, "responsable_id": jefe["id"]}, headers=admin_headers).status_code == 422
+    client.put(f"/api/users/{jefe['id']}", json={"id_rol": jefatura["id"]}, headers=admin_headers)
     r = client.put(f"/api/areas/{area['id']}", json={**datos, "responsable_id": jefe["id"]}, headers=admin_headers).json()
     assert r["responsable"]["nombres"] == "Jefe"
 
@@ -325,3 +329,13 @@ def test_responsable_de_area_aprueba(client, monkeypatch, admin_headers, base):
     # El jefe no aprueba el suyo
     propio = client.post("/api/permisos", json={"fecha": "2026-12-11", "motivo": "Trámite"}, headers=jefe_h).json()
     assert client.put(f"/api/permisos/{propio['id']}/revisar", json={"aprobado": True}, headers=jefe_h).status_code == 403
+
+    # El Director Ejecutivo (nivel ejecutivo) recibe el aviso y aprueba el permiso del jefe, de cualquier área
+    ejecutivo = client.post("/api/roles", json={"role_name": "Director Ejecutivo", "nivel": "ejecutivo"}, headers=admin_headers).json()
+    de = nuevo("director", otra["id"])
+    client.put(f"/api/users/{de['id']}", json={"id_rol": ejecutivo["id"]}, headers=admin_headers)
+    de_h = auth(client, "director", "secreta123")
+    otro = client.post("/api/permisos", json={"fecha": "2026-12-12", "motivo": "Trámite"}, headers=jefe_h).json()
+    assert any("Jefe" in n["mensaje"] for n in client.get("/api/notificaciones", headers=de_h).json())
+    assert len(client.get("/api/permisos", headers=de_h).json()) == 3
+    assert client.put(f"/api/permisos/{otro['id']}/revisar", json={"aprobado": True}, headers=de_h).json()["estado"] == "aprobado"
