@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import api, { getErrorMessage } from '../api'
 import { useAuth } from '../auth.jsx'
 import { CancelButton, FormHeader, useDrawer } from '../components/Drawer.jsx'
+import DeleteZone from '../components/DeleteZone.jsx'
 import Options from '../components/Options.jsx'
 import { ErrorMessage, Loading } from '../components/Status.jsx'
 
@@ -17,14 +18,22 @@ function validate(form, isEdit) {
   if (form.apellidos.trim().length < 2) errors.apellidos = 'Escribe los apellidos.'
   if (!/^\S+@\S+\.\S+$/.test(form.email)) errors.email = 'Escribe un correo válido.'
   if (!/^[0-9+ ]*$/.test(form.contacto)) errors.contacto = 'Solo números, espacios y el signo +.'
-  if (!isEdit && !/^[a-zA-Z0-9_.]{3,50}$/.test(form.username)) {
-    errors.username = 'Entre 3 y 50 caracteres: letras, números, punto o guion bajo.'
-  }
   // Al editar, la contraseña vacía significa "no cambiarla"
   if ((!isEdit || form.password) && form.password.length < 8) errors.password = 'Al menos 8 caracteres.'
   if (!form.id_area) errors.id_area = 'Elige el área.'
   if (!form.id_rol) errors.id_rol = 'Elige el rol.'
   return errors
+}
+
+// Vista previa del usuario de ingreso; el servidor lo arma igual (y lo numera si ya existe otra persona igual)
+const firstWord = (text) => {
+  const plain = (text.trim().split(/\s+/)[0] || '').normalize('NFKD').replace(/[^A-Za-z0-9]/g, '')
+  return plain.charAt(0).toUpperCase() + plain.slice(1).toLowerCase()
+}
+function previewUsername(form, areas) {
+  const area = areas.find((a) => a.id === Number(form.id_area))
+  const name = firstWord(form.nombres) + firstWord(form.apellidos)
+  return name && area ? `${name}_${area.iniciales.toUpperCase()}` : ''
 }
 
 function Field({ name, label, error, children }) {
@@ -93,13 +102,25 @@ export default function UserForm() {
     setServerError('')
     try {
       if (isEdit) await api.put(`/users/${id}`, { ...data, is_active: form.is_active })
-      else await api.post('/users', { ...data, username: form.username.trim() })
+      else await api.post('/users', data)
       const message = isEdit ? 'Empleado actualizado.' : 'Empleado registrado.'
       if (drawer) drawer.close(message)
       else navigate('/empleados', { state: { message } })
     } catch (err) {
       setServerError(getErrorMessage(err))
       setSaving(false)
+    }
+  }
+
+  async function remove() {
+    setServerError('')
+    try {
+      await api.delete(`/users/${id}`)
+      if (drawer) drawer.close('Empleado eliminado.')
+      else navigate('/empleados', { state: { message: 'Empleado eliminado.' } })
+    } catch (err) {
+      setServerError(getErrorMessage(err))
+      throw err
     }
   }
 
@@ -146,9 +167,12 @@ export default function UserForm() {
         </div>
 
         <div className="field-row">
-          <Field name="username" label="Usuario" error={errors.username}>
-            <input {...bind('username')} disabled={isEdit} autoComplete="off" />
-          </Field>
+          <div className="field">
+            <label htmlFor="username">Usuario de ingreso</label>
+            <input id="username" value={previewUsername(form, areas) || form.username} readOnly aria-describedby="username-ayuda"
+              placeholder="Se arma con el nombre y el área" />
+            <p id="username-ayuda" className="hint">Primer nombre + primer apellido + _ + iniciales del área. Se actualiza solo.</p>
+          </div>
           <Field name="password" label={isEdit ? 'Nueva contraseña (vacía = no cambiar)' : 'Contraseña'} error={errors.password}>
             <input {...bind('password')} type="password" autoComplete="new-password" />
           </Field>
@@ -168,6 +192,9 @@ export default function UserForm() {
         )}
         {isMe && <p className="hint">No puedes quitarte el rol de administrador ni desactivarte a ti mismo.</p>}
 
+        {isEdit && !isMe && (
+          <DeleteZone label="Eliminar empleado" question="¿Eliminar este empleado? Solo se puede si no tiene marcaciones; si las tiene, desactívalo." onDelete={remove} disabled={saving} />
+        )}
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={saving}>
             {saving ? 'Guardando…' : isEdit ? 'Guardar cambios' : 'Registrar empleado'}

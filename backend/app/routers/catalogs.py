@@ -1,17 +1,17 @@
 """Áreas y roles: mismo CRUD, solo cambian la tabla y los campos únicos.
 
-No hay DELETE: un área o rol con empleados no se puede borrar sin perder historia, se desactiva.
+Solo se elimina un área o rol que ningún empleado tiene; si lo usan, se desactiva para no perder historia.
 """
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import models, schemas, services
 from app.auth import get_current_user, require_admin
 from app.database import get_db
 
 
-def catalog(prefix: str, tag: str, model, schema_in, schema_out, unique_fields: list[str], order_field: str, label: str, validate=None):
+def catalog(prefix: str, tag: str, model, schema_in, schema_out, unique_fields: list[str], order_field: str, label: str, used_by, validate=None):
     router = APIRouter(prefix=prefix, tags=[tag])
 
     def check_unique(db: Session, data, exclude_id: int | None = None):
@@ -46,9 +46,25 @@ def catalog(prefix: str, tag: str, model, schema_in, schema_out, unique_fields: 
             validate(db, data)
         for field, value in data.model_dump().items():
             setattr(item, field, value)
+        if model is models.Area:
+            # Las iniciales van en el usuario de ingreso: si cambian, se actualizan los de su gente
+            db.flush()
+            services.refresh_usernames(db, db.scalars(select(models.User).where(models.User.id_area == item_id).order_by(models.User.id)).all())
         db.commit()
         db.refresh(item)
         return item
+
+    @router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+    def remove(item_id: int, db: Session = Depends(get_db), _=Depends(require_admin)):
+        item = db.get(model, item_id)
+        if item is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"No se encontró {label}")
+        in_use = db.scalar(select(func.count()).where(used_by == item_id))
+        if in_use:
+            raise HTTPException(status.HTTP_409_CONFLICT,
+                                f"No se puede eliminar: {in_use} empleado(s) lo tienen asignado. Cámbialos o desactívalo.")
+        db.delete(item)
+        db.commit()
 
     return router
 
@@ -64,5 +80,6 @@ def check_manager(db: Session, data: schemas.AreaIn):
 
 
 areas = catalog("/api/areas", "Áreas", models.Area, schemas.AreaIn, schemas.AreaOut, ["nombre", "iniciales"], "nombre", "un área",
-                 validate=check_manager)
-roles = catalog("/api/roles", "Roles", models.Role, schemas.RoleIn, schemas.RoleOut, ["role_name"], "role_name", "un rol")
+                 used_by=models.User.id_area, validate=check_manager)
+roles = catalog("/api/roles", "Roles", models.Role, schemas.RoleIn, schemas.RoleOut, ["role_name"], "role_name", "un rol",
+                used_by=models.User.id_rol)

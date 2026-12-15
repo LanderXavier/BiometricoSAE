@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import models, schemas, services
 from app.auth import get_current_user, hash_password, require_admin, revoke_all_refresh_tokens
 from app.database import get_db
 
@@ -10,7 +10,7 @@ router = APIRouter(prefix="/api/users", tags=["Empleados"])
 
 
 def check_unique(db: Session, username: str | None, email: str | None, exclude_id: int | None = None):
-    query = select(models.User).where(or_(models.User.username == username, models.User.email == email))
+    query = select(models.User).where(or_(func.lower(models.User.username) == (username or "").lower(), models.User.email == email))
     if exclude_id:
         query = query.where(models.User.id != exclude_id)
     if db.scalar(query):
@@ -55,11 +55,13 @@ def get_user(user_id: int, db: Session = Depends(get_db), _=Depends(require_admi
 
 @router.post("", response_model=schemas.UserOut, status_code=status.HTTP_201_CREATED)
 def create_user(data: schemas.UserCreate, db: Session = Depends(get_db), _=Depends(require_admin)):
-    check_unique(db, data.username, data.email)
+    check_unique(db, None, data.email)
     check_active(db, models.Area, data.id_area, "área")
     check_active(db, models.Role, data.id_rol, "rol")
     fields = data.model_dump(exclude={"password"})
     user = models.User(**fields, password_hash=hash_password(data.password))
+    # El usuario de ingreso lo arma el sistema: NombreApellido_AREA
+    user.username = services.username_for(db, user)
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -90,6 +92,8 @@ def update_user(
     for field, value in changes.items():
         setattr(user, field, value)
 
+    services.refresh_usernames(db, [user])
+
     # Si cambia la contraseña o se desactiva, se cierran sus sesiones abiertas
     if data.password or data.is_active is False:
         revoke_all_refresh_tokens(db, user.id)
@@ -97,3 +101,20 @@ def update_user(
     db.commit()
     db.refresh(user)
     return user
+
+
+@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove(user_id: int, db: Session = Depends(get_db), current: models.User = Depends(require_admin)):
+    user = db.get(models.User, user_id)
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Empleado no encontrado")
+    if user.id == current.id:
+        raise HTTPException(status.HTTP_409_CONFLICT, "No puedes eliminarte a ti mismo")
+    # Las marcaciones son el registro de asistencia: no se borran; el empleado se desactiva
+    if db.scalar(select(func.count()).where(models.Attendance.user_id == user_id)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Tiene marcaciones registradas: desactívalo para conservar su historial.")
+    db.execute(update(models.Permission).where(models.Permission.revisado_por == user_id).values(revisado_por=None))
+    db.execute(update(models.Area).where(models.Area.responsable_id == user_id).values(responsable_id=None))
+    db.execute(delete(models.Permission).where(models.Permission.user_id == user_id))
+    db.delete(user)
+    db.commit()

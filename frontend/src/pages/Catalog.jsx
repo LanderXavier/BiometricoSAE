@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import api, { getErrorMessage, fullName } from '../api'
 import { CancelButton, FormHeader, useDrawer, useDrawerLink } from '../components/Drawer.jsx'
+import DeleteZone from '../components/DeleteZone.jsx'
 import Options from '../components/Options.jsx'
 import { Empty, ErrorMessage, Loading } from '../components/Status.jsx'
 
@@ -185,6 +186,19 @@ export function CatalogForm({ tipo: kind }) {
     }
   }
 
+  async function remove() {
+    setServerError('')
+    try {
+      await api.delete(`/${kind}/${id}`)
+      const message = cfg.singular === 'área' ? 'Área eliminada.' : 'Rol eliminado.'
+      if (drawer) drawer.close(message)
+      else navigate(`/${kind}`, { state: { message } })
+    } catch (err) {
+      setServerError(getErrorMessage(err))
+      throw err
+    }
+  }
+
   if (loading) return <Loading />
 
   return (
@@ -229,6 +243,9 @@ export function CatalogForm({ tipo: kind }) {
             [true, 'Activo', 'Se puede asignar a empleados'],
             [false, 'Inactivo', cfg.inactivo],
           ]} />
+        {isEdit && (
+          <DeleteZone label={`Eliminar ${cfg.singular}`} question={`¿Eliminar ${cfg.singular === 'área' ? 'esta área' : 'este rol'}?`} onDelete={remove} disabled={saving} />
+        )}
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Guardando…' : 'Guardar'}</button>
           <CancelButton to={`/${kind}`} />

@@ -3,7 +3,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -36,7 +36,8 @@ def session_expired(detail: str = "La sesión expiró. Inicia sesión de nuevo."
 
 @router.post("/login", response_model=schemas.Token)
 def login(response: Response, form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    user = db.scalar(select(models.User).where(models.User.username == form.username))
+    # Sin distinguir mayúsculas: LanderLopez_DAC o landerlopez_dac
+    user = db.scalar(select(models.User).where(func.lower(models.User.username) == form.username.strip().lower()))
     # Mismo mensaje en ambos casos para no revelar si el usuario existe
     if user is None or not verify_password(form.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuario o contraseña incorrectos")
