@@ -1,11 +1,12 @@
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import models, schemas, services
 from app.auth import get_current_user, require_admin
+from app.config import ADMIN_USERNAME
 from app.database import get_db
 
 router = APIRouter(prefix="/api/biometrico", tags=["Biométrico"])
@@ -23,6 +24,9 @@ def today(db: Session = Depends(get_db), user: models.User = Depends(get_current
 
 @router.post("/timbrar", response_model=schemas.AttendanceOut)
 def punch(data: schemas.PunchIn, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    # La cuenta admin del sistema no es una persona: no timbra
+    if user.username.lower() == ADMIN_USERNAME.lower():
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "La cuenta del sistema no timbra")
     return services.punch(db, user, data.lugar, services.local_now())
 
 

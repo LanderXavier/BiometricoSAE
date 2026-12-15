@@ -24,7 +24,7 @@ def base(client, admin_headers):
         "password": "secreta123", "id_area": area["id"], "id_rol": rol["id"],
     }, headers=admin_headers)
     assert res.status_code == 201, res.text
-    return {"area": area, "rol": rol, "emp": auth(client, "AnaMora_DAI", "secreta123")}
+    return {"area": area, "rol": rol, "emp": auth(client, "ana.mora", "secreta123")}
 
 
 def punch_at(client, monkeypatch, headers, hhmm, lugar="oficina"):
@@ -107,16 +107,26 @@ def test_no_lunch_goes_to_clock_out(client, monkeypatch, base):
     assert punch_at(client, monkeypatch, emp, "17:00").json()["salida"]
 
 
+def employee(client, admin_headers, area_id, rol_id, nombres="Luis", apellidos="Paz"):
+    client.post("/api/users", json={
+        "nombres": nombres, "apellidos": apellidos, "email": f"{nombres.lower()}@sae.gob.ec",
+        "password": "secreta123", "id_area": area_id, "id_rol": rol_id,
+    }, headers=admin_headers)
+    return auth(client, f"{nombres.lower()}.{apellidos.lower()}", "secreta123")
+
+
 def test_employee_sees_only_own_records(client, monkeypatch, admin_headers, base):
     punch_at(client, monkeypatch, base["emp"], "08:00")
-    punch_at(client, monkeypatch, admin_headers, "08:10")
+    punch_at(client, monkeypatch, employee(client, admin_headers, base["area"]["id"], base["rol"]["id"]), "08:10")
     assert len(client.get("/api/biometrico", headers=admin_headers).json()) == 2
     mine = client.get("/api/biometrico", headers=base["emp"]).json()
     assert len(mine) == 1 and mine[0]["user"]["nombres"] == "Ana"
 
 
 def test_without_active_schedule(client, monkeypatch, admin_headers):
-    r = punch_at(client, monkeypatch, admin_headers, "08:00")
+    area = client.post("/api/areas", json={"nombre": "Inspección", "iniciales": "DAI"}, headers=admin_headers).json()
+    rol = client.post("/api/roles", json={"role_name": "Técnico"}, headers=admin_headers).json()
+    r = punch_at(client, monkeypatch, employee(client, admin_headers, area["id"], rol["id"]), "08:00")
     assert r.status_code == 409
 
 
@@ -242,8 +252,8 @@ def test_change_password(client, base):
     r = client.post("/api/auth/password", json={"actual": "mala1234", "nueva": "nueva12345"}, headers=emp)
     assert r.status_code == 422
     assert client.post("/api/auth/password", json={"actual": "secreta123", "nueva": "nueva12345"}, headers=emp).status_code == 204
-    assert client.post("/api/auth/login", data={"username": "AnaMora_DAI", "password": "secreta123"}).status_code == 401
-    assert client.post("/api/auth/login", data={"username": "anamora_dai", "password": "nueva12345"}).status_code == 200
+    assert client.post("/api/auth/login", data={"username": "ana.mora", "password": "secreta123"}).status_code == 401
+    assert client.post("/api/auth/login", data={"username": "ANA.Mora", "password": "nueva12345"}).status_code == 200
 
 
 def test_delete_notifications(client, monkeypatch, admin_headers, base):
@@ -281,7 +291,7 @@ def test_notices_close_when_permission_handled(client, monkeypatch, admin_header
         "nombres": "Rosa", "apellidos": "Vera", "email": "rosa@sae.gob.ec", "username": "rosa",
         "password": "secreta123", "id_area": base["area"]["id"], "id_rol": base["rol"]["id"], "is_admin": True,
     }, headers=admin_headers)
-    second_admin = auth(client, "RosaVera_DAI", "secreta123")
+    second_admin = auth(client, "rosa.vera", "secreta123")
     p = client.post("/api/permisos", json={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=base["emp"]).json()
     assert [n["leida"] for n in client.get("/api/notificaciones", headers=second_admin).json()] == [False]
 
@@ -316,7 +326,7 @@ def test_area_manager_approves(client, monkeypatch, admin_headers, base):
     r = client.put(f"/api/areas/{area['id']}", json={**area_data, "responsable_id": manager["id"]}, headers=admin_headers).json()
     assert r["responsable"]["nombres"] == "Jefe"
 
-    manager_h, outsider_h = auth(client, "JefePrueba_DAI", "secreta123"), auth(client, "AjenoPrueba_DAL", "secreta123")
+    manager_h, outsider_h = auth(client, "jefe.prueba", "secreta123"), auth(client, "ajeno.prueba", "secreta123")
     p = client.post("/api/permisos", json={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=base["emp"]).json()
     # Al jefe del área le llega el aviso y lo ve en su lista; al de otra área no
     assert "pide permiso" in client.get("/api/notificaciones", headers=manager_h).json()[0]["mensaje"]
@@ -334,7 +344,7 @@ def test_area_manager_approves(client, monkeypatch, admin_headers, base):
     executive_role = client.post("/api/roles", json={"role_name": "Director Ejecutivo", "nivel": "ejecutivo"}, headers=admin_headers).json()
     executive_user = new_user("director", other_area["id"])
     client.put(f"/api/users/{executive_user['id']}", json={"id_rol": executive_role["id"]}, headers=admin_headers)
-    executive_h = auth(client, "DirectorPrueba_DAL", "secreta123")
+    executive_h = auth(client, "director.prueba", "secreta123")
     other = client.post("/api/permisos", json={"fecha": "2026-12-12", "motivo": "Trámite"}, headers=manager_h).json()
     assert any("Jefe" in n["mensaje"] for n in client.get("/api/notificaciones", headers=executive_h).json())
     assert len(client.get("/api/permisos", headers=executive_h).json()) == 3
@@ -365,31 +375,32 @@ def test_delete_only_when_unused(client, monkeypatch, admin_headers, base):
         "nombres": "Temporal", "apellidos": "Prueba", "email": "tmp@sae.gob.ec", "username": "tmp",
         "password": "secreta123", "id_area": base["area"]["id"], "id_rol": base["rol"]["id"],
     }, headers=admin_headers).json()
-    client.post("/api/permisos", json={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=auth(client, "TemporalPrueba_DAI", "secreta123"))
+    client.post("/api/permisos", json={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=auth(client, "temporal.prueba", "secreta123"))
     assert client.delete(f"/api/users/{new['id']}", headers=admin_headers).status_code == 204
     assert client.get(f"/api/users/{new['id']}", headers=admin_headers).status_code == 404
     me = client.get("/api/auth/me", headers=admin_headers).json()["id"]
     assert client.delete(f"/api/users/{me}", headers=admin_headers).status_code == 409
 
 
-def test_username_from_name_and_area(client, admin_headers, base):
+def test_username_from_name(client, admin_headers, base):
     new = lambda n, a, area: client.post("/api/users", json={
         "nombres": n, "apellidos": a, "email": f"{n.split()[0].lower()}{len(a)}x@sae.gob.ec",
         "password": "secreta123", "id_area": area, "id_rol": base["rol"]["id"],
     }, headers=admin_headers).json()
     area = base["area"]["id"]
     first = new("Lánder Xavier", "López Peña", area)
-    assert first["username"] == "LanderLopez_DAI"
-    # Mismo nombre en la misma área: se numera
-    assert new("Lander", "Lopez", area)["username"] == "LanderLopez2_DAI"
-    # Cambiar de área cambia el usuario
+    assert first["username"] == "lander.lopez"
+    # Mismo nombre: se numera
+    assert new("Lander", "Lopez", area)["username"] == "lander.lopez2"
+    # Cambiar de área no cambia el usuario
     other = client.post("/api/areas", json={"nombre": "Certificación", "iniciales": "DAC"}, headers=admin_headers).json()
     r = client.put(f"/api/users/{first['id']}", json={"id_area": other["id"]}, headers=admin_headers).json()
-    assert r["username"] == "LanderLopez_DAC"
-    # Cambiar las iniciales del área actualiza a su gente
-    client.put(f"/api/areas/{other['id']}", json={"nombre": "Certificación", "iniciales": "DCE"}, headers=admin_headers)
-    assert client.get(f"/api/users/{first['id']}", headers=admin_headers).json()["username"] == "LanderLopez_DCE"
-    assert auth(client, "landerlopez_dce", "secreta123")
+    assert r["username"] == "lander.lopez"
+    assert auth(client, "Lander.Lopez", "secreta123")
+
+
+def test_admin_account_cannot_punch(client, admin_headers):
+    assert client.post("/api/biometrico/timbrar", json={"lugar": "oficina"}, headers=admin_headers).status_code == 403
 
 
 def test_admin_keeps_username(client, admin_headers, base):
