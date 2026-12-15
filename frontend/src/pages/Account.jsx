@@ -39,8 +39,9 @@ export default function Account() {
         </div>
       </div>
 
-      <section className="panel" aria-labelledby="datos-titulo">
-        <h2 id="datos-titulo">Mis datos</h2>
+      {/* Cerrado por defecto para no recargar la pantalla; se despliega con la flecha */}
+      <details className="panel datos-panel">
+        <summary><h2>Mis datos</h2></summary>
         <dl className="datos">
           {[
             ['Nombres', user.nombres],
@@ -61,7 +62,7 @@ export default function Account() {
           ))}
         </dl>
         <p className="hint">Si algún dato está mal, pídele a un administrador que lo corrija.</p>
-      </section>
+      </details>
 
       <form className="panel form" onSubmit={handleSubmit} noValidate>
         <h2>Cambiar contraseña</h2>

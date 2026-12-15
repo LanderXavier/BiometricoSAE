@@ -568,3 +568,15 @@ input::placeholder { color: #6b7570; }
 .datos dt { color: var(--muted); font-size: 0.85rem; }
 .datos dd { margin: 0.15rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
 .panel + .panel { margin-top: 1.5rem; }
+.datos dd .muted { font-weight: 400; }
+.datos-panel summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; cursor: pointer; list-style: none; min-height: 44px; }
+.datos-panel summary::-webkit-details-marker { display: none; }
+.datos-panel summary h2 { margin: 0; }
+.datos-panel summary::after {
+  content: ''; width: 0.6rem; height: 0.6rem; flex: none; margin-right: 0.25rem;
+  border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg) translateY(-25%); transition: transform 0.2s;
+}
+.datos-panel[open] summary::after { transform: rotate(-135deg) translateY(-25%); }
+.datos-panel[open] summary { margin-bottom: 1rem; }
+@media (prefers-reduced-motion: reduce) { .datos-panel summary::after { transition: none; } }
