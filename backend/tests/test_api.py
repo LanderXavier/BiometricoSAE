@@ -396,3 +396,17 @@ def test_admin_keeps_username(client, admin_headers, base):
     me = client.get("/api/auth/me", headers=admin_headers).json()
     r = client.put(f"/api/users/{me['id']}", json={"id_area": base["area"]["id"]}, headers=admin_headers).json()
     assert r["username"] == "admin"
+
+
+def test_automatic_lunch_return(client, monkeypatch, admin_headers, base):
+    # Horario base: almuerzo desde 13:00, regreso hasta 14:00, 30 min, cierre 5 min
+    emp = base["emp"]
+    punch_at(client, monkeypatch, emp, "08:00")
+    punch_at(client, monkeypatch, emp, "13:10")
+    # Antes del límite (14:05) sigue en almuerzo
+    monkeypatch.setattr(services, "local_now", lambda: datetime(2026, 12, 9, 14, 5))
+    assert client.get("/api/biometrico/hoy", headers=emp).json()["registro"]["regreso_almuerzo"] is None
+    # Pasado el límite el sistema pone el regreso a los 30 min permitidos y lo siguiente es la salida
+    r = punch_at(client, monkeypatch, emp, "17:00").json()
+    assert r["regreso_almuerzo"].endswith("13:40:00") and r["regreso_automatico"] and not r["exceso_almuerzo"]
+    assert r["salida"].endswith("17:00:00") and not r["salida_automatica"]

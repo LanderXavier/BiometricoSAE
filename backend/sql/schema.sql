@@ -72,6 +72,8 @@ CREATE INDEX IF NOT EXISTS idx_biometrico_fecha ON biometrico(fecha);
 
 -- Cambios posteriores (IF NOT EXISTS: se puede volver a correr en una base existente)
 ALTER TABLE biometrico ADD COLUMN IF NOT EXISTS salida_automatica BOOLEAN NOT NULL DEFAULT FALSE;
+-- Regreso del almuerzo que puso el sistema porque el empleado no lo marcó
+ALTER TABLE biometrico ADD COLUMN IF NOT EXISTS regreso_automatico BOOLEAN NOT NULL DEFAULT FALSE;
 -- aviso_estado y aviso_nota (horas extra) ya no se usan; se dejan en bases viejas para no borrar datos
 ALTER TABLE horarios ADD COLUMN IF NOT EXISTS minutos_tolerancia INTEGER NOT NULL DEFAULT 5 CHECK (minutos_tolerancia >= 0);
 ALTER TABLE horarios ADD COLUMN IF NOT EXISTS minutos_cierre INTEGER NOT NULL DEFAULT 5 CHECK (minutos_cierre >= 0);

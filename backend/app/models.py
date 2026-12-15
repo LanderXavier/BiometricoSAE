@@ -96,6 +96,7 @@ class Attendance(Base):
     exceso_almuerzo: Mapped[bool] = mapped_column(Boolean, default=False)
     # El sistema cerró la jornada porque el empleado no marcó la salida a tiempo
     salida_automatica: Mapped[bool] = mapped_column(Boolean, default=False)
+    regreso_automatico: Mapped[bool] = mapped_column(Boolean, default=False)
 
     user: Mapped[User] = relationship()
 

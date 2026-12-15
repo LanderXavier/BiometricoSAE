@@ -163,7 +163,8 @@ export default function Punch() {
             {ORDER.map((mark) => {
               const time = record?.[mark]
               const flag = (mark === 'ingreso' && record?.atraso) ? 'Atraso'
-                : (mark === 'regreso_almuerzo' && record?.exceso_almuerzo) ? 'Exceso' : null
+                : (mark === 'regreso_almuerzo' && record?.exceso_almuerzo) ? 'Exceso'
+                : (mark === 'regreso_almuerzo' && record?.regreso_automatico) || (mark === 'salida' && record?.salida_automatica) ? 'Automático' : null
               const status = time ? 'hecha' : mark === siguiente && !dayFinished ? 'actual' : 'pendiente'
               return (
                 <li key={mark} className={`paso paso-${status}`} aria-current={status === 'actual' ? 'step' : undefined}>
