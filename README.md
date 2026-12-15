@@ -113,9 +113,9 @@ ve en Permisos los de su gente. Cada rol tiene un **nivel**: `ejecutivo` (Direct
 todas las áreas), `jefatura` (directores y responsables de unidad: los únicos que pueden ser responsables de un área) y
 `operativo` (técnicos y gestores).
 
-**Usuario de ingreso**: lo arma el sistema con el primer nombre, el primer apellido y las iniciales del área
-(Lander López en DAC → `LanderLopez_DAC`; si se repite, `LanderLopez2_DAC`). Se actualiza solo al cambiar el nombre,
-el área o las iniciales del área, y al ingresar no importan las mayúsculas. La cuenta `admin` del sistema conserva
+**Usuario de ingreso**: lo arma el sistema con el primer nombre y el primer apellido en minúsculas
+(Lánder López → `lander.lopez`; si se repite, `lander.lopez2`). No depende del área, así no cambia si la persona
+se mueve; solo se actualiza si cambia el nombre. Al ingresar no importan las mayúsculas. La cuenta `admin` del sistema conserva
 su usuario.
 
 **Eliminar**: empleados, horarios, áreas y roles se eliminan desde su formulario de edición, solo si no tienen datos

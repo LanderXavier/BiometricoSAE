@@ -35,6 +35,13 @@ function Home() {
   return <Navigate to={user.is_admin ? '/inicio' : '/timbrar'} replace />
 }
 
+// La cuenta admin del sistema no es una persona: no timbra
+// shortcut: 'admin' fijo; si se cambia ADMIN_USERNAME hay que cambiarlo aquí y en Layout
+function PunchRoute() {
+  const { user } = useAuth()
+  return user.username === 'admin' ? <Navigate to="/inicio" replace /> : <Punch />
+}
+
 const FORMS = {
   '/empleados/nuevo': <UserForm />,
   '/empleados/:id/editar': <UserForm />,
@@ -68,7 +75,7 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/inicio" element={admin(<Dashboard />)} />
           <Route path="/cuenta" element={<Account />} />
-          <Route path="/timbrar" element={<Punch />} />
+          <Route path="/timbrar" element={<PunchRoute />} />
           <Route path="/registros" element={<Records />} />
           <Route path="/permisos" element={<Permissions />} />
           <Route path="/empleados" element={admin(<Users />)} />

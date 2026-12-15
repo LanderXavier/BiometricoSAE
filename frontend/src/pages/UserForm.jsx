@@ -26,14 +26,10 @@ function validate(form, isEdit) {
 }
 
 // Vista previa del usuario de ingreso; el servidor lo arma igual (y lo numera si ya existe otra persona igual)
-const firstWord = (text) => {
-  const plain = (text.trim().split(/\s+/)[0] || '').normalize('NFKD').replace(/[^A-Za-z0-9]/g, '')
-  return plain.charAt(0).toUpperCase() + plain.slice(1).toLowerCase()
-}
-function previewUsername(form, areas) {
-  const area = areas.find((a) => a.id === Number(form.id_area))
-  const name = firstWord(form.nombres) + firstWord(form.apellidos)
-  return name && area ? `${name}_${area.iniciales.toUpperCase()}` : ''
+const firstWord = (text) => (text.trim().split(/\s+/)[0] || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g, '')
+function previewUsername(form) {
+  const first = firstWord(form.nombres), last = firstWord(form.apellidos)
+  return first && last ? `${first}.${last}` : ''
 }
 
 function Field({ name, label, error, children }) {
@@ -169,9 +165,9 @@ export default function UserForm() {
         <div className="field-row">
           <div className="field">
             <label htmlFor="username">Usuario de ingreso</label>
-            <input id="username" value={previewUsername(form, areas) || form.username} readOnly aria-describedby="username-ayuda"
-              placeholder="Se arma con el nombre y el área" />
-            <p id="username-ayuda" className="hint">Primer nombre + primer apellido + _ + iniciales del área. Se actualiza solo.</p>
+            <input id="username" value={previewUsername(form) || form.username} readOnly aria-describedby="username-ayuda"
+              placeholder="Se arma con el nombre" />
+            <p id="username-ayuda" className="hint">Primer nombre.primer apellido. No cambia aunque cambie de área.</p>
           </div>
           <Field name="password" label={isEdit ? 'Nueva contraseña (vacía = no cambiar)' : 'Contraseña'} error={errors.password}>
             <input {...bind('password')} type="password" autoComplete="new-password" />

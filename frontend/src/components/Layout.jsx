@@ -68,7 +68,7 @@ export default function Layout() {
           <span className="app-name">Biométrico SAE</span>
           <nav aria-label="Principal" ref={navRef}>
             {user.is_admin && <NavLink to="/inicio">Inicio</NavLink>}
-            <NavLink to="/timbrar">Timbrar</NavLink>
+            {user.username !== 'admin' && <NavLink to="/timbrar">Timbrar</NavLink>}
             <NavLink to="/registros">{user.is_admin ? 'Registros' : 'Mis registros'}</NavLink>
             <NavLink to="/permisos">Permisos</NavLink>
             {user.is_admin && (

@@ -46,10 +46,6 @@ def catalog(prefix: str, tag: str, model, schema_in, schema_out, unique_fields: 
             validate(db, data)
         for field, value in data.model_dump().items():
             setattr(item, field, value)
-        if model is models.Area:
-            # Las iniciales van en el usuario de ingreso: si cambian, se actualizan los de su gente
-            db.flush()
-            services.refresh_usernames(db, db.scalars(select(models.User).where(models.User.id_area == item_id).order_by(models.User.id)).all())
         db.commit()
         db.refresh(item)
         return item

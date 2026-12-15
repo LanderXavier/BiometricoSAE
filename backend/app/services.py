@@ -17,27 +17,26 @@ from app.config import ADMIN_USERNAME, TIMEZONE
 
 
 def username_for(db: Session, user: models.User) -> str:
-    """Usuario de ingreso: primer nombre + primer apellido + _ + iniciales del área (Lander López, DAC -> LanderLopez_DAC).
+    """Usuario de ingreso: primer nombre.primer apellido en minúsculas (Lánder López -> lander.lopez).
 
-    Si ya existe otra persona igual en la misma área se numera (LanderLopez2_DAC). Sin área se deja el que tenía.
+    No depende del área, así no cambia si la persona se mueve. Si se repite se numera (lander.lopez2).
     """
     def word(text: str) -> str:
         first = (text or "").split()[0] if (text or "").strip() else ""
         plain = unicodedata.normalize("NFKD", first).encode("ascii", "ignore").decode()
-        return re.sub(r"[^A-Za-z0-9]", "", plain).capitalize()
+        return re.sub(r"[^a-z0-9]", "", plain.lower())
 
     # La cuenta del administrador del sistema conserva su usuario fijo (admin)
     if user.username and user.username.lower() == ADMIN_USERNAME.lower():
         return user.username
-    base = word(user.nombres) + word(user.apellidos)
-    area = db.get(models.Area, user.id_area) if user.id_area else None
-    if not base or area is None:
+    first, last = word(user.nombres), word(user.apellidos)
+    if not first or not last:
         return user.username
     n = 1
     while True:
-        candidate = f"{base}{n if n > 1 else ''}_{area.iniciales.upper()}"
+        candidate = f"{first}.{last}{n if n > 1 else ''}"
         taken = db.scalar(select(models.User.id).where(
-            func.lower(models.User.username) == candidate.lower(), models.User.id != user.id))
+            func.lower(models.User.username) == candidate, models.User.id != user.id))
         if not taken:
             return candidate
         n += 1
