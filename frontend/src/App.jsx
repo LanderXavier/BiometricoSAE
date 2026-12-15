@@ -7,6 +7,7 @@ import Punch from './pages/Punch.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Account from './pages/Account.jsx'
 import Records from './pages/Records.jsx'
+import Activities from './pages/Activities.jsx'
 import Permissions from './pages/Permissions.jsx'
 import PermissionForm from './pages/PermissionForm.jsx'
 import Users from './pages/Users.jsx'
@@ -77,6 +78,7 @@ export default function App() {
           <Route path="/cuenta" element={<Account />} />
           <Route path="/timbrar" element={<PunchRoute />} />
           <Route path="/registros" element={<Records />} />
+          <Route path="/actividades" element={<Activities />} />
           <Route path="/permisos" element={<Permissions />} />
           <Route path="/empleados" element={admin(<Users />)} />
           <Route path="/horarios" element={admin(<Schedules />)} />

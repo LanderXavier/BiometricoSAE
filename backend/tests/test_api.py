@@ -27,10 +27,13 @@ def base(client, admin_headers):
     return {"area": area, "rol": rol, "emp": auth(client, "ana.mora", "secreta123")}
 
 
-def punch_at(client, monkeypatch, headers, hhmm, lugar="oficina"):
+DAY_WORK = [{"descripcion": "Revisión de expedientes", "horas": 8}]
+
+
+def punch_at(client, monkeypatch, headers, hhmm, lugar="oficina", actividades=DAY_WORK):
     h, m = map(int, hhmm.split(":"))
     monkeypatch.setattr(services, "local_now", lambda: datetime(2026, 12, 9, h, m))
-    return client.post("/api/biometrico/timbrar", json={"lugar": lugar}, headers=headers)
+    return client.post("/api/biometrico/timbrar", json={"lugar": lugar, "actividades": actividades}, headers=headers)
 
 
 def test_login_and_token(client):
@@ -421,3 +424,62 @@ def test_automatic_lunch_return(client, monkeypatch, admin_headers, base):
     r = punch_at(client, monkeypatch, emp, "17:00").json()
     assert r["regreso_almuerzo"].endswith("13:40:00") and r["regreso_automatico"] and not r["exceso_almuerzo"]
     assert r["salida"].endswith("17:00:00") and not r["salida_automatica"]
+
+
+def test_activities_on_clock_out(client, monkeypatch, admin_headers, base):
+    emp = base["emp"]
+    punch_at(client, monkeypatch, emp, "08:00")
+    # Sin actividades o pasándose de 8 h no deja marcar la salida
+    assert punch_at(client, monkeypatch, emp, "17:00", actividades=[]).status_code == 422
+    two = [{"descripcion": "Inspección", "horas": 5}, {"descripcion": "Informe", "horas": 3.5}]
+    assert punch_at(client, monkeypatch, emp, "17:00", actividades=two).status_code == 422
+    two[1]["horas"] = 3
+    r = punch_at(client, monkeypatch, emp, "17:00", actividades=two)
+    assert r.status_code == 200 and [a["horas"] for a in r.json()["actividades"]] == [5, 3]
+    # El admin ve las actividades de todos; otro empleado no las ve
+    assert len(client.get("/api/biometrico/actividades", headers=admin_headers).json()) == 1
+    other = employee(client, admin_headers, base["area"]["id"], base["rol"]["id"])
+    assert client.get("/api/biometrico/actividades", headers=other).json() == []
+
+
+def test_permission_hours_reduce_activity_hours(client, monkeypatch, admin_headers, base):
+    emp = base["emp"]
+    monkeypatch.setattr(services, "local_now", lambda: datetime(2026, 12, 8, 9, 0))
+    p = client.post("/api/permisos", json={"fecha": "2026-12-09", "hora_desde": "14:00", "hora_hasta": "16:30", "motivo": "Cita médica"}, headers=emp).json()
+    client.put(f"/api/permisos/{p['id']}/revisar", json={"aprobado": True}, headers=admin_headers)
+    punch_at(client, monkeypatch, emp, "08:00")
+    assert client.get("/api/biometrico/hoy", headers=emp).json()["horas_actividades"] == 5.5
+    assert punch_at(client, monkeypatch, emp, "17:00").status_code == 422
+    assert punch_at(client, monkeypatch, emp, "17:00", actividades=[{"descripcion": "Informe", "horas": 5.5}]).status_code == 200
+
+
+def test_admin_cannot_fix_own_clock_out(client, monkeypatch, admin_headers, base):
+    rosa = {"nombres": "Rosa", "apellidos": "Vera", "email": "rosa@sae.gob.ec", "password": "secreta123",
+            "id_area": base["area"]["id"], "id_rol": base["rol"]["id"], "is_admin": True}
+    client.post("/api/users", json=rosa, headers=admin_headers)
+    rosa_h = auth(client, "rosa.vera", "secreta123")
+    rec = punch_at(client, monkeypatch, rosa_h, "08:00").json()
+    assert client.put(f"/api/biometrico/{rec['id']}/salida", json={"salida": "17:00"}, headers=rosa_h).status_code == 403
+    assert client.put(f"/api/biometrico/{rec['id']}/salida", json={"salida": "17:00"}, headers=admin_headers).status_code == 200
+
+
+def test_auto_clock_out_leaves_activities_pending(client, monkeypatch, admin_headers, base):
+    from datetime import date
+    from app import models
+    monkeypatch.setattr(models, "ACTIVITIES_SINCE", date(2026, 12, 1))
+    monkeypatch.setattr(services, "ACTIVITIES_SINCE", date(2026, 12, 1))
+    emp = base["emp"]
+    rec = punch_at(client, monkeypatch, emp, "08:00").json()
+    # Al día siguiente la jornada ya se cerró sola: queda pendiente y le llega un aviso
+    monkeypatch.setattr(services, "local_now", lambda: datetime(2026, 12, 10, 8, 0))
+    today = client.get("/api/biometrico/hoy", headers=emp).json()
+    assert [p["registro"]["id"] for p in today["pendientes"]] == [rec["id"]]
+    notices = client.get("/api/notificaciones", headers=emp).json()
+    assert notices[0]["biometrico_id"] == rec["id"] and not notices[0]["leida"]
+    url = f"/api/biometrico/{rec['id']}/actividades"
+    assert client.post(url, json={"actividades": []}, headers=emp).status_code == 422
+    r = client.post(url, json={"actividades": DAY_WORK}, headers=emp).json()
+    assert r["actividades_pendientes"] is False
+    assert client.get("/api/biometrico/hoy", headers=emp).json()["pendientes"] == []
+    assert client.get("/api/notificaciones", headers=emp).json()[0]["leida"]
+    assert client.post(url, json={"actividades": DAY_WORK}, headers=emp).status_code == 409

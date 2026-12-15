@@ -9,11 +9,11 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app import models
-from app.config import ADMIN_USERNAME, TIMEZONE
+from app.config import ACTIVITIES_SINCE, ADMIN_USERNAME, TIMEZONE
 
 
 def username_for(db: Session, user: models.User) -> str:
@@ -47,6 +47,56 @@ def refresh_usernames(db: Session, users) -> None:
     for user in users:
         user.username = username_for(db, user)
         db.flush()
+
+
+WORKDAY_HOURS = 8
+
+
+def approves_all(user: models.User) -> bool:
+    """Admin del sistema o cargo ejecutivo (Director Ejecutivo): aprueba permisos y ve a la gente de todas las áreas."""
+    return user.is_admin or (user.rol is not None and user.rol.nivel == "ejecutivo")
+
+
+def visible_user_ids(user: models.User):
+    """A quién puede ver: None = a todos; si no, a sí mismo y a la gente del área de la que es responsable."""
+    if approves_all(user):
+        return None
+    in_their_area = select(models.User.id).join(models.Area, models.User.id_area == models.Area.id).where(
+        models.Area.responsable_id == user.id)
+    return select(models.User.id).where(or_(models.User.id == user.id, models.User.id.in_(in_their_area)))
+
+
+def activity_hours(db: Session, user_id: int, fecha) -> float:
+    """Horas para repartir en actividades: la jornada menos las horas de permiso aprobado ese día."""
+    permissions = db.scalars(select(models.Permission).where(
+        models.Permission.user_id == user_id, models.Permission.fecha == fecha, models.Permission.estado == "aprobado"))
+    off = 0.0
+    for p in permissions:
+        if p.hora_desde is None or p.hora_hasta is None:
+            return 0.0  # permiso de día completo
+        off += (datetime.combine(fecha, p.hora_hasta) - datetime.combine(fecha, p.hora_desde)).seconds / 3600
+    return max(0.0, WORKDAY_HOURS - off)
+
+
+def save_activities(db: Session, rec: models.Attendance, activities) -> None:
+    """Mínimo una actividad y, entre todas, no más que la jornada menos las horas de permiso de ese día."""
+    available = activity_hours(db, rec.user_id, rec.fecha)
+    total = sum(a.horas for a in activities)
+    if available > 0 and not activities:
+        raise error(422, "Registra al menos una actividad de lo que hiciste ese día.")
+    if total > available + 0.001:
+        raise error(422, f"Las actividades suman {total:g} h y el máximo de ese día es {available:g} h "
+                         f"({WORKDAY_HOURS} h de jornada menos las horas de permiso).")
+    rec.actividades = [models.Activity(descripcion=a.descripcion.strip(), horas=a.horas) for a in activities]
+    # El aviso de actividades pendientes de esa jornada ya no hace falta
+    db.execute(update(models.Notification).where(models.Notification.biometrico_id == rec.id).values(leida=True))
+
+
+def pending_days(db: Session, user_id: int) -> list[models.Attendance]:
+    return db.scalars(select(models.Attendance).where(
+        models.Attendance.user_id == user_id, models.Attendance.salida.is_not(None),
+        models.Attendance.fecha >= ACTIVITIES_SINCE, ~models.Attendance.actividades.any(),
+    ).order_by(models.Attendance.fecha)).all()
 
 
 def local_now() -> datetime:
@@ -113,6 +163,9 @@ def close_forgotten(db: Session, now: datetime):
         # Nunca antes del ingreso (por si alguien entró después de la hora de salida)
         rec.salida = max(datetime.combine(rec.fecha, schedule.salida), rec.ingreso)
         rec.salida_automatica = True
+        if rec.fecha >= ACTIVITIES_SINCE:
+            db.add(models.Notification(user_id=rec.user_id, biometrico_id=rec.id, created_at=now, mensaje=(
+                f"Tu jornada del {rec.fecha:%d/%m} se cerró sola. Registra tus actividades para que ese día quede confirmado.")))
     if closed or returns:
         db.commit()
 
@@ -130,7 +183,7 @@ def next_mark(rec: models.Attendance | None, schedule: models.Schedule, now: dat
     return "salida" if now.time() > schedule.regreso_almuerzo else "almuerzo"
 
 
-def punch(db: Session, user: models.User, lugar: str, now: datetime) -> models.Attendance:
+def punch(db: Session, user: models.User, lugar: str, now: datetime, activities=()) -> models.Attendance:
     """Registra la siguiente marca del día aplicando las reglas del horario activo."""
     schedule = active_schedule(db)
     if schedule is None:
@@ -172,6 +225,7 @@ def punch(db: Session, user: models.User, lugar: str, now: datetime) -> models.A
     elif mark == "salida":
         if time_of_day < schedule.salida:
             raise error(422, f"La salida se puede marcar desde las {hhmm(schedule.salida)}.")
+        save_activities(db, rec, activities)
         rec.salida = now
 
     db.commit()

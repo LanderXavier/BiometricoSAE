@@ -114,8 +114,20 @@ class ScheduleOut(ScheduleIn):
 
 
 # Biométrico
+class ActivityIn(BaseModel):
+    descripcion: str = Field(min_length=3, max_length=300)
+    horas: float = Field(gt=0, le=8)
+
+
+class ActivityOut(ActivityIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+
+
 class PunchIn(BaseModel):
     lugar: Place = "oficina"
+    # Solo se usan al marcar la salida
+    actividades: list[ActivityIn] = []
 
 
 class UserBrief(BaseModel):
@@ -142,6 +154,17 @@ class AttendanceOut(BaseModel):
     salida_automatica: bool
     regreso_automatico: bool = False
     user: UserBrief
+    actividades: list[ActivityOut] = []
+    actividades_pendientes: bool = False
+
+
+class PendingDay(BaseModel):
+    registro: AttendanceOut
+    horas_actividades: float
+
+
+class ActivitiesIn(BaseModel):
+    actividades: list[ActivityIn]
 
 
 class Today(BaseModel):
@@ -150,6 +173,10 @@ class Today(BaseModel):
     registro: AttendanceOut | None
     # Marca que registrará el próximo timbrado; None si la jornada ya está completa
     siguiente: Mark | None
+    # Horas que puede repartir en actividades hoy: la jornada menos las horas de permiso aprobado
+    horas_actividades: float
+    # Jornadas que se cerraron sin actividades (por ejemplo, salida automática de ayer)
+    pendientes: list[PendingDay] = []
 
 
 class ClockOutIn(BaseModel):
@@ -221,3 +248,4 @@ class NotificationOut(BaseModel):
     mensaje: str
     leida: bool
     created_at: datetime
+    biometrico_id: int | None = None

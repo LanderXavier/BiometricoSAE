@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import api, { formatTime, getErrorMessage, MARKS, fullName, addMinutes } from '../api'
+import api, { formatDate, formatTime, getErrorMessage, MARKS, fullName, addMinutes } from '../api'
 import { useAuth } from '../auth.jsx'
 import { ErrorMessage, Loading } from '../components/Status.jsx'
+import ActivitiesForm from '../components/ActivitiesForm.jsx'
 
 const ORDER = ['ingreso', 'almuerzo', 'regreso_almuerzo', 'salida']
 
@@ -60,17 +61,21 @@ export default function Punch() {
 
   useEffect(() => { load() }, [])
 
-  async function handlePunch() {
+  async function punch(actividades = []) {
     const mark = today.siguiente
+    const res = await api.post('/biometrico/timbrar', { lugar: place, actividades })
+    const time = formatTime(res.data[mark])
+    const extra = mark === 'ingreso' && res.data.atraso ? ' Quedó registrado como atraso.'
+      : mark === 'regreso_almuerzo' && res.data.exceso_almuerzo ? ' Superaste el tiempo de almuerzo permitido.' : ''
+    setFinished({ text: `${MARKS[mark]} registrado`, time, extra: extra.trim() })
+    await load()
+  }
+
+  async function handlePunch() {
     setSending(true)
     setMessage(null)
     try {
-      const res = await api.post('/biometrico/timbrar', { lugar: place })
-      const time = formatTime(res.data[mark])
-      const extra = mark === 'ingreso' && res.data.atraso ? ' Quedó registrado como atraso.'
-        : mark === 'regreso_almuerzo' && res.data.exceso_almuerzo ? ' Superaste el tiempo de almuerzo permitido.' : ''
-      setFinished({ text: `${MARKS[mark]} registrado`, time, extra: extra.trim() })
-      await load()
+      await punch()
     } catch (err) {
       setMessage({ tipo: 'error', text: getErrorMessage(err) })
     } finally {
@@ -78,10 +83,17 @@ export default function Punch() {
     }
   }
 
+  async function savePending(recordId, actividades) {
+    await api.post(`/biometrico/${recordId}/actividades`, { actividades })
+    await load()
+  }
+
   if (loading && !today) return <Loading text="Cargando tu jornada…" />
   if (error) return <ErrorMessage text={error} onRetry={load} />
 
-  const { horario: schedule, registro: record, siguiente } = today
+  const { horario: schedule, registro: record, siguiente, pendientes = [] } = today
+  // La salida pide las actividades del día (salvo permiso de día completo)
+  const asksActivities = siguiente === 'salida' && today.horas_actividades > 0
   const clock = now?.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
   const date = now?.toLocaleDateString('es-EC', { weekday: 'long', day: 'numeric', month: 'long' })
   const late = schedule && siguiente === 'ingreso' && clock > `${limiteIngreso(schedule)}:00`
@@ -96,6 +108,17 @@ export default function Punch() {
           <p className="page-meta">{fullName(user)}{user.area && ` · ${user.area.iniciales}`}{user.rol && ` · ${user.rol.role_name}`}</p>
         </div>
       </div>
+
+      {pendientes.map(({ registro: r, horas_actividades: max }) => (
+        <section key={r.id} className="panel pendiente-panel" aria-labelledby={`pendiente-${r.id}`}>
+          <h2 id={`pendiente-${r.id}`}>Actividades pendientes del {formatDate(r.fecha)}</h2>
+          <p className="muted">
+            {r.salida_automatica ? 'Tu salida se marcó sola porque no la registraste.' : 'Esa jornada se cerró sin actividades.'}
+            {' '}Registra lo que hiciste para que ese día quede confirmado.
+          </p>
+          <ActivitiesForm id={`pend-${r.id}`} max={max} submitLabel="Guardar actividades" onSubmit={(a) => savePending(r.id, a)} />
+        </section>
+      ))}
 
       <section className="panel clock-panel" aria-labelledby="reloj-titulo">
         <h2 id="reloj-titulo" className="sr-only">Registrar marca</h2>
@@ -142,9 +165,13 @@ export default function Punch() {
             {late && (
               <p className="aviso-atraso">Ya pasó la hora de ingreso ({formatTime(schedule.hora_ingreso)}). Si marcas ahora quedará como atraso.</p>
             )}
-            <button type="button" className="btn btn-primary btn-timbrar" onClick={handlePunch} disabled={sending}>
-              {sending ? 'Registrando…' : `Registrar ${MARKS[siguiente].toLowerCase()}`}
-            </button>
+            {asksActivities ? (
+              <ActivitiesForm id="hoy" max={today.horas_actividades} submitLabel="Registrar salida" onSubmit={punch} />
+            ) : (
+              <button type="button" className="btn btn-primary btn-timbrar" onClick={handlePunch} disabled={sending}>
+                {sending ? 'Registrando…' : `Registrar ${MARKS[siguiente].toLowerCase()}`}
+              </button>
+            )}
             <p className="hint">
               La hora la registra el sistema.
             </p>

@@ -1,3 +1,4 @@
+from datetime import date
 import os
 
 from dotenv import load_dotenv
@@ -14,6 +15,8 @@ REFRESH_TOKEN_DAYS = int(os.getenv("REFRESH_TOKEN_DAYS", "7"))
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 # Origenes del frontend que pueden llamar a la API, separados por coma
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
+# Desde este día las jornadas cerradas piden actividades (las anteriores no las tienen)
+ACTIVITIES_SINCE = date.fromisoformat(os.getenv("ACTIVITIES_SINCE", "2026-12-15"))
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 # Zona horaria de las marcaciones: la hora la pone el servidor, no el navegador

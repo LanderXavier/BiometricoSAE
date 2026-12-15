@@ -1,8 +1,9 @@
 from datetime import date, datetime, time
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Time, UniqueConstraint, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Time, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.config import ACTIVITIES_SINCE
 from app.database import Base
 
 
@@ -99,6 +100,22 @@ class Attendance(Base):
     regreso_automatico: Mapped[bool] = mapped_column(Boolean, default=False)
 
     user: Mapped[User] = relationship()
+    actividades: Mapped[list["Activity"]] = relationship(cascade="all, delete-orphan", order_by="Activity.id")
+
+    @property
+    def actividades_pendientes(self) -> bool:
+        """Jornada cerrada sin actividades: no queda confirmada hasta que las registre."""
+        return self.salida is not None and not self.actividades and self.fecha >= ACTIVITIES_SINCE
+
+
+class Activity(Base):
+    """Lo que hizo el empleado en la jornada; se registra al marcar la salida."""
+    __tablename__ = "actividades"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    biometrico_id: Mapped[int] = mapped_column(ForeignKey("biometrico.id", ondelete="CASCADE"))
+    descripcion: Mapped[str] = mapped_column(String(300))
+    horas: Mapped[float] = mapped_column(Numeric(4, 2, asdecimal=False))
 
 
 class Permission(Base):
@@ -140,4 +157,6 @@ class Notification(Base):
     leida: Mapped[bool] = mapped_column(Boolean, default=False)
     # Permiso del que trata: al revisarlo, cambiarlo o eliminarlo, sus avisos se marcan como leídos
     permiso_id: Mapped[int | None] = mapped_column(ForeignKey("permisos.id", ondelete="SET NULL"))
+    # Aviso de actividades pendientes de esa jornada
+    biometrico_id: Mapped[int | None] = mapped_column(ForeignKey("biometrico.id", ondelete="CASCADE"))
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
