@@ -572,11 +572,23 @@ input::placeholder { color: #6b7570; }
 .datos-panel summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; cursor: pointer; list-style: none; min-height: 44px; }
 .datos-panel summary::-webkit-details-marker { display: none; }
 .datos-panel summary h2 { margin: 0; }
-.datos-panel summary::after {
-  content: ''; width: 0.6rem; height: 0.6rem; flex: none; margin-right: 0.25rem;
-  border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
-  transform: rotate(45deg) translateY(-25%); transition: transform 0.2s;
+.datos-panel summary:hover h2 { color: var(--primary); }
+.datos-panel summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+/* Botón visible para que se note que se puede tocar */
+.datos-toggle {
+  display: inline-flex; align-items: center; gap: 0.5rem; flex: none;
+  padding: 0.4rem 0.85rem; border: 1px solid var(--line); border-radius: 999px;
+  font-size: 0.9rem; font-weight: 600; color: var(--primary); background: var(--surface);
+  transition: background 0.15s, border-color 0.15s;
 }
-.datos-panel[open] summary::after { transform: rotate(-135deg) translateY(-25%); }
+.datos-panel summary:hover .datos-toggle { background: #f3efe6; border-color: var(--muted); }
+.datos-toggle::after {
+  content: ''; width: 0.45rem; height: 0.45rem;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: translateY(-20%) rotate(45deg); transition: transform 0.2s;
+}
+.datos-panel[open] .datos-toggle::after { transform: translateY(20%) rotate(-135deg); }
+.datos-toggle .ocultar, .datos-panel[open] .datos-toggle .ver { display: none; }
+.datos-panel[open] .datos-toggle .ocultar { display: inline; }
 .datos-panel[open] summary { margin-bottom: 1rem; }
-@media (prefers-reduced-motion: reduce) { .datos-panel summary::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .datos-toggle, .datos-toggle::after { transition: none; } }

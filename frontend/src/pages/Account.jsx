@@ -41,7 +41,10 @@ export default function Account() {
 
       {/* Cerrado por defecto para no recargar la pantalla; se despliega con la flecha */}
       <details className="panel datos-panel">
-        <summary><h2>Mis datos</h2></summary>
+        <summary>
+          <h2>Mis datos</h2>
+          <span className="datos-toggle" aria-hidden="true"><span className="ver">Ver</span><span className="ocultar">Ocultar</span></span>
+        </summary>
         <dl className="datos">
           {[
             ['Nombres', user.nombres],
