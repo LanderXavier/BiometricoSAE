@@ -98,6 +98,9 @@ CREATE TABLE IF NOT EXISTS notificaciones (
     created_at TIMESTAMP    NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_notificaciones_user ON notificaciones(user_id, leida);
+-- Aviso ligado a su permiso: al atenderlo, deja de salir como nuevo para todos los admins
+ALTER TABLE notificaciones ADD COLUMN IF NOT EXISTS permiso_id INTEGER REFERENCES permisos(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_notificaciones_permiso ON notificaciones(permiso_id);
 
 -- Navegadores suscritos a Web Push (avisos con la app cerrada). Uno por navegador; se borra al cerrar sesión.
 CREATE TABLE IF NOT EXISTS push_subs (
