@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import api, { getErrorMessage, fullName } from '../api'
+import api, { formatDate, getErrorMessage, fullName } from '../api'
 import { useAuth } from '../auth.jsx'
 
 const EMPTY = { actual: '', nueva: '', repetir: '' }
@@ -38,6 +38,30 @@ export default function Account() {
           <p className="page-meta">{fullName(user)} · {user.username}</p>
         </div>
       </div>
+
+      <section className="panel" aria-labelledby="datos-titulo">
+        <h2 id="datos-titulo">Mis datos</h2>
+        <dl className="datos">
+          {[
+            ['Nombres', user.nombres],
+            ['Apellidos', user.apellidos],
+            ['Usuario de ingreso', user.username],
+            ['Correo', user.email],
+            ['Teléfono', user.contacto],
+            ['Fecha de nacimiento', user.fecha_nac && formatDate(user.fecha_nac)],
+            ['Área', user.area && `${user.area.iniciales} · ${user.area.nombre}`],
+            ['Responsable del área', user.area?.responsable && fullName(user.area.responsable)],
+            ['Rol', user.rol?.role_name],
+            ['Administra el sistema', user.is_admin ? 'Sí' : 'No'],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value || <span className="muted">Sin registrar</span>}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="hint">Si algún dato está mal, pídele a un administrador que lo corrija.</p>
+      </section>
 
       <form className="panel form" onSubmit={handleSubmit} noValidate>
         <h2>Cambiar contraseña</h2>
