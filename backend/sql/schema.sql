@@ -101,6 +101,8 @@ CREATE INDEX IF NOT EXISTS idx_notificaciones_user ON notificaciones(user_id, le
 -- Aviso ligado a su permiso: al atenderlo, deja de salir como nuevo para todos los admins
 ALTER TABLE notificaciones ADD COLUMN IF NOT EXISTS permiso_id INTEGER REFERENCES permisos(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS idx_notificaciones_permiso ON notificaciones(permiso_id);
+-- Jefe de cada área: aprueba los permisos de su gente junto con los administradores
+ALTER TABLE areas ADD COLUMN IF NOT EXISTS responsable_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
 
 -- Navegadores suscritos a Web Push (avisos con la app cerrada). Uno por navegador; se borra al cerrar sesión.
 CREATE TABLE IF NOT EXISTS push_subs (
@@ -119,7 +121,10 @@ INSERT INTO areas (nombre, iniciales) VALUES
     ('Dirección de Acreditación en Certificación', 'DAC')
 ON CONFLICT DO NOTHING;
 
-INSERT INTO roles (role_name) VALUES ('Gestor técnico de expediente'), ('Director de área')
+-- Cargos según la jerarquía del SAE: Director Ejecutivo > directores y responsables de área > técnicos y gestores
+INSERT INTO roles (role_name) VALUES
+    ('Gestor técnico de expediente'), ('Director de área'),
+    ('Director Ejecutivo'), ('Responsable de unidad'), ('Técnico')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO horarios (hora_ingreso, almuerzo, regreso_almuerzo, salida, minutos_almuerzo, is_active)

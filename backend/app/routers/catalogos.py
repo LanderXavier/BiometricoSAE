@@ -11,7 +11,7 @@ from app.auth import get_current_user, require_admin
 from app.database import get_db
 
 
-def catalogo(prefix: str, tag: str, model, schema_in, schema_out, unicos: list[str], orden: str, nombre: str):
+def catalogo(prefix: str, tag: str, model, schema_in, schema_out, unicos: list[str], orden: str, nombre: str, validar=None):
     router = APIRouter(prefix=prefix, tags=[tag])
 
     def check_unique(db: Session, data, exclude_id: int | None = None):
@@ -28,6 +28,8 @@ def catalogo(prefix: str, tag: str, model, schema_in, schema_out, unicos: list[s
     @router.post("", response_model=schema_out, status_code=status.HTTP_201_CREATED)
     def crear(data: schema_in, db: Session = Depends(get_db), _=Depends(require_admin)):
         check_unique(db, data)
+        if validar:
+            validar(db, data)
         item = model(**data.model_dump())
         db.add(item)
         db.commit()
@@ -40,6 +42,8 @@ def catalogo(prefix: str, tag: str, model, schema_in, schema_out, unicos: list[s
         if item is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, f"No se encontró {nombre}")
         check_unique(db, data, exclude_id=item_id)
+        if validar:
+            validar(db, data)
         for field, value in data.model_dump().items():
             setattr(item, field, value)
         db.commit()
@@ -49,5 +53,14 @@ def catalogo(prefix: str, tag: str, model, schema_in, schema_out, unicos: list[s
     return router
 
 
-areas = catalogo("/api/areas", "Áreas", models.Area, schemas.AreaIn, schemas.AreaOut, ["nombre", "iniciales"], "nombre", "un área")
+def check_responsable(db: Session, data: schemas.AreaIn):
+    if data.responsable_id is None:
+        return
+    user = db.get(models.User, data.responsable_id)
+    if user is None or not user.is_active:
+        raise HTTPException(422, "El responsable debe ser un empleado activo")
+
+
+areas = catalogo("/api/areas", "Áreas", models.Area, schemas.AreaIn, schemas.AreaOut, ["nombre", "iniciales"], "nombre", "un área",
+                 validar=check_responsable)
 roles = catalogo("/api/roles", "Roles", models.Rol, schemas.RolIn, schemas.RolOut, ["role_name"], "role_name", "un rol")

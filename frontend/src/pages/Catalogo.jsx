@@ -1,7 +1,7 @@
 // Áreas y roles comparten pantalla: solo cambian el endpoint, los textos y los campos
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import api, { getErrorMessage } from '../api'
+import api, { getErrorMessage, nombreCompleto } from '../api'
 import { CancelButton, FormHeader, useDrawer, useDrawerLink } from '../components/Drawer.jsx'
 import Opciones from '../components/Opciones.jsx'
 import { Empty, ErrorMessage, Loading } from '../components/Status.jsx'
@@ -15,6 +15,8 @@ const CONFIG = {
     creado: 'Área registrada.',
     inactivo: 'No se asigna a nuevos empleados',
     meta: 'Dirección a la que pertenece cada empleado',
+    // El jefe del área aprueba los permisos de su gente, junto con los administradores
+    conResponsable: true,
     campos: [
       { name: 'iniciales', label: 'Iniciales', hint: 'Ej.: DAI, DAL. Solo letras.', valida: (v) => /^[A-Za-z]{2,10}$/.test(v) || 'Entre 2 y 10 letras, sin espacios.' },
       { name: 'nombre', label: 'Nombre del área', valida: (v) => v.trim().length >= 3 || 'Escribe al menos 3 caracteres.' },
@@ -77,6 +79,7 @@ export function CatalogoList({ tipo }) {
           <thead>
             <tr>
               {cfg.campos.map((c) => <th key={c.name} scope="col">{c.label}</th>)}
+              {cfg.conResponsable && <th scope="col">Responsable</th>}
               <th scope="col">Estado</th>
               <th scope="col"><span className="sr-only">Acciones</span></th>
             </tr>
@@ -87,6 +90,9 @@ export function CatalogoList({ tipo }) {
                 {cfg.campos.map((c, i) => (
                   <td key={c.name} data-label={c.label} className={i === 0 ? 'row-title cell-head' : undefined}>{item[c.name]}</td>
                 ))}
+                {cfg.conResponsable && (
+                  <td data-label="Responsable">{item.responsable ? nombreCompleto(item.responsable) : <span className="muted">Sin responsable</span>}</td>
+                )}
                 <td data-label="Estado"><EstadoTag activo={item.is_active} /></td>
                 <td className="actions">
                   <Link to={`/${tipo}/${item.id}/editar`} state={drawerLink} className="btn btn-small">
@@ -114,6 +120,12 @@ export function CatalogoForm({ tipo }) {
   const [serverError, setServerError] = useState('')
   const [loading, setLoading] = useState(isEdit)
   const [saving, setSaving] = useState(false)
+  const [empleados, setEmpleados] = useState([])
+
+  useEffect(() => {
+    if (!cfg.conResponsable) return
+    api.get('/users').then((res) => setEmpleados(res.data.filter((u) => u.is_active))).catch(() => {})
+  }, [cfg.conResponsable])
 
   useEffect(() => {
     if (!isEdit) return
@@ -121,7 +133,7 @@ export function CatalogoForm({ tipo }) {
     api.get(`/${tipo}`)
       .then((res) => {
         const item = res.data.find((x) => String(x.id) === id)
-        if (item) setForm(item)
+        if (item) setForm({ ...item, responsable_id: item.responsable_id ?? '' })
         else setServerError('No se encontró el registro.')
       })
       .catch((err) => setServerError(getErrorMessage(err)))
@@ -143,6 +155,7 @@ export function CatalogoForm({ tipo }) {
     if (Object.keys(newErrors).length > 0) return
 
     const data = { is_active: form.is_active }
+    if (cfg.conResponsable) data.responsable_id = form.responsable_id ? Number(form.responsable_id) : null
     cfg.campos.forEach((c) => { data[c.name] = form[c.name].trim() })
     if (data.iniciales) data.iniciales = data.iniciales.toUpperCase()
 
@@ -179,6 +192,18 @@ export function CatalogoForm({ tipo }) {
               : c.hint && <p id={`${c.name}-ayuda`} className="hint">{c.hint}</p>}
           </div>
         ))}
+        {cfg.conResponsable && (
+          <div className="field">
+            <label htmlFor="responsable_id">Responsable del área <span className="optional">(opcional)</span></label>
+            <select id="responsable_id" name="responsable_id" value={form.responsable_id ?? ''} onChange={handleChange} aria-describedby="responsable-ayuda">
+              <option value="">Sin responsable</option>
+              {empleados.map((u) => (
+                <option key={u.id} value={u.id}>{nombreCompleto(u)}{u.rol ? ` · ${u.rol.role_name}` : ''}</option>
+              ))}
+            </select>
+            <p id="responsable-ayuda" className="hint">Director o responsable de la unidad. Aprueba los permisos de su gente, junto con los administradores.</p>
+          </div>
+        )}
         <Opciones name="is_active" legend="Estado" value={form.is_active}
           onChange={(v) => setForm({ ...form, is_active: v })} opciones={[
             [true, 'Activo', 'Se puede asignar a empleados'],

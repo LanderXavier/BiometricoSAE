@@ -13,6 +13,10 @@ class Area(Base):
     nombre: Mapped[str] = mapped_column(String(120), unique=True)
     iniciales: Mapped[str] = mapped_column(String(10), unique=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Jefe del área (director o responsable de unidad): aprueba los permisos de su gente junto con los admins
+    responsable_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    responsable: Mapped["User | None"] = relationship(foreign_keys=[responsable_id])
 
 
 class Rol(Base):
@@ -42,7 +46,7 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
-    area: Mapped[Area | None] = relationship()
+    area: Mapped[Area | None] = relationship(foreign_keys=[id_area])
     rol: Mapped[Rol | None] = relationship()
 
 

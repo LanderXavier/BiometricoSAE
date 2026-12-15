@@ -71,7 +71,7 @@ cd frontend && npm ci && npm run dev               # http://localhost:5173 (redi
 |----------|:--------:|:-------------:|
 | **Timbrar**: reloj, lugar (oficina o domicilio) y botón con la siguiente marca | ✓ | ✓ |
 | **Mis registros / Registros**: historial con filtro por fechas | solo los suyos | todos, con filtro por área y empleado |
-| **Permisos**: pedir permiso para un día o unas horas futuras | ✓ | además aprueba o rechaza los de los demás |
+| **Permisos**: pedir permiso para un día o unas horas futuras | ✓ (el responsable de un área aprueba los de su gente) | además aprueba o rechaza los de todos |
 | **Notificaciones** (campana arriba a la izquierda): llegan al instante sin recargar; se borran una por una o todas | ✓ | ✓ |
 | **Avisos en el celular** con la app cerrada (Web Push): botón "Activar en este dispositivo" en la campana | ✓ | ✓ |
 | **Empleados**: registrar, editar, desactivar | | ✓ |
@@ -106,9 +106,11 @@ Dos decisiones que conviene confirmar con quien pidió el sistema:
 
 Solo hay **un horario activo**: al activar uno se desactivan los demás.
 
-**Permisos**: solo para un día posterior o una hora que todavía no llega. Al pedirlo se notifica a todos los
-administradores; cualquiera lo aprueba o rechaza, menos el que lo pidió, y el empleado recibe la respuesta en
-sus notificaciones. Un permiso aprobado todavía no cambia las reglas del timbrado (por ejemplo, no quita el atraso).
+**Permisos**: solo para un día posterior o una hora que todavía no llega. Al pedirlo se notifica a los
+administradores y al **responsable del área** del empleado (se elige al crear o editar el área); cualquiera de ellos
+lo aprueba o rechaza, nunca el que lo pidió, y el empleado recibe la respuesta en sus notificaciones. El responsable
+ve en Permisos los de su gente. Jerarquía de cargos: Director Ejecutivo > directores y responsables de área > técnicos
+y gestores; para que el Director Ejecutivo apruebe los permisos de los jefes de área, se le marca como administrador. Un permiso aprobado todavía no cambia las reglas del timbrado (por ejemplo, no quita el atraso).
 
 **Base existente**: `schema.sql` solo corre al crear el volumen. Para aplicar estos cambios sin borrar datos:
 `docker compose exec -T db psql -U sae -d biometrico < backend/sql/schema.sql`.
@@ -125,7 +127,7 @@ roles ──┘
 
 | Tabla | Campos principales |
 |-------|-------------------|
-| `areas` | `nombre`, `iniciales` (DAI, DAL), `is_active` |
+| `areas` | `nombre`, `iniciales` (DAI, DAL), `responsable_id` (jefe que aprueba permisos), `is_active` |
 | `roles` | `role_name` (Gestor técnico de expediente, Director de área), `is_active` |
 | `users` | `nombres`, `apellidos`, `fecha_nac`, `email`, `contacto`, `username`, `password_hash`, `id_area`, `id_rol`, `is_admin`, `is_active` |
 | `horarios` | `hora_ingreso`, `almuerzo`, `regreso_almuerzo`, `salida`, `minutos_almuerzo`, `minutos_tolerancia`, `minutos_cierre`, `is_active` |
