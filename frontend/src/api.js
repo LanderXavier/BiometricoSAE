@@ -81,26 +81,26 @@ export function formatDate(value) {
 }
 
 // "2026-12-09T08:01:00" o "08:01:00" -> "08:01"
-export function formatHora(value) {
+export function formatTime(value) {
   if (!value) return ''
   return value.includes('T') ? value.slice(11, 16) : value.slice(0, 5)
 }
 
 // "17:00:00" + 5 -> "17:05" (mismas reglas que el servidor: tolerancia de ingreso y cierre de salida)
-export function sumarMinutos(hora, minutos) {
-  const [h, m] = formatHora(hora).split(':').map(Number)
-  const total = h * 60 + m + minutos
+export function addMinutes(time, minutes) {
+  const [h, m] = formatTime(time).split(':').map(Number)
+  const total = h * 60 + m + minutes
   return `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
 }
 
-export const MARCAS = {
+export const MARKS = {
   ingreso: 'Ingreso',
   almuerzo: 'Salida a almuerzo',
   regreso_almuerzo: 'Regreso de almuerzo',
   salida: 'Salida',
 }
 
-export function nombreCompleto(u) {
+export function fullName(u) {
   return u ? `${u.nombres} ${u.apellidos}` : ''
 }
 

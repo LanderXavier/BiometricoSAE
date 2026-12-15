@@ -14,10 +14,10 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const url = new URL(event.notification.data?.url || '/', self.location.origin).href
   event.waitUntil((async () => {
-    const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    const abierta = ventanas.find((c) => c.url.startsWith(self.location.origin))
-    if (!abierta) return self.clients.openWindow(url)
-    await abierta.focus()
-    try { await abierta.navigate(url) } catch { /* la pestaña no la controla este service worker: basta con traerla al frente */ }
+    const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    const isOpen = windowClients.find((c) => c.url.startsWith(self.location.origin))
+    if (!isOpen) return self.clients.openWindow(url)
+    await isOpen.focus()
+    try { await isOpen.navigate(url) } catch { /* la pestaña no la controla este service worker: basta con traerla al frente */ }
   })())
 })

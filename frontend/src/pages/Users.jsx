@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import api, { getErrorMessage, nombreCompleto } from '../api'
+import api, { getErrorMessage, fullName } from '../api'
 import { useDrawerLink } from '../components/Drawer.jsx'
 import { Empty, ErrorMessage, Loading } from '../components/Status.jsx'
 
@@ -62,7 +62,7 @@ export default function Users() {
             {users.map((u) => (
               <tr key={u.id}>
                 <td data-label="Empleado" className="cell-head">
-                  <span className="row-title">{nombreCompleto(u)}</span>
+                  <span className="row-title">{fullName(u)}</span>
                   <span className="row-sub">{u.username}{u.is_admin && ' · administrador'}</span>
                 </td>
                 <td data-label="Área">{u.area ? u.area.iniciales : <span className="muted">Sin área</span>}</td>
@@ -76,7 +76,7 @@ export default function Users() {
                 </td>
                 <td className="actions">
                   <Link to={`/empleados/${u.id}/editar`} state={drawerLink} className="btn btn-small">
-                    Editar<span className="sr-only"> {nombreCompleto(u)}</span>
+                    Editar<span className="sr-only"> {fullName(u)}</span>
                   </Link>
                 </td>
               </tr>

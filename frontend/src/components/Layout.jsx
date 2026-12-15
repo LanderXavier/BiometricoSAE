@@ -1,30 +1,30 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { nombreCompleto } from '../api'
+import { fullName } from '../api'
 import { useAuth } from '../auth.jsx'
-import { desactivarPush } from '../push'
-import Notificaciones from './Notificaciones.jsx'
-import useCerrarFuera from './useCerrarFuera.js'
+import { disablePush } from '../push'
+import NotificationsBell from './NotificationsBell.jsx'
+import useClickOutside from './useClickOutside.js'
 
 // Botón con las iniciales: en celular ocupa poco y agrupa Mi cuenta y Cerrar sesión en un menú
-function CuentaMenu({ user, onLogout }) {
+function AccountMenu({ user, onLogout }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
-  useCerrarFuera(ref, open, () => setOpen(false))
+  useClickOutside(ref, open, () => setOpen(false))
   const iniciales = `${user.nombres[0] || ''}${user.apellidos[0] || ''}`.toUpperCase()
 
   return (
     <div className="cuenta" ref={ref}>
       <button type="button" className="cuenta-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="cuenta-menu">
         <span className="avatar" aria-hidden="true">{iniciales}</span>
-        <span className="cuenta-nombre">{nombreCompleto(user)}</span>
+        <span className="cuenta-nombre">{fullName(user)}</span>
         <span className="sr-only">Menú de cuenta</span>
         <svg className="cuenta-flecha" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" /></svg>
       </button>
       {open && (
         <div id="cuenta-menu" className="cuenta-menu">
           <div className="cuenta-quien">
-            <p className="row-title">{nombreCompleto(user)}</p>
+            <p className="row-title">{fullName(user)}</p>
             <p className="small muted">{user.username}{user.area && ` · ${user.area.iniciales}`}</p>
           </div>
           <Link to="/cuenta" className="cuenta-opcion" onClick={() => setOpen(false)}>
@@ -54,7 +54,7 @@ export default function Layout() {
 
   async function handleLogout() {
     // Antes de salir: este dispositivo deja de recibir los avisos de esta cuenta
-    await desactivarPush().catch(() => {})
+    await disablePush().catch(() => {})
     await logout()
     navigate('/login')
   }
@@ -64,7 +64,7 @@ export default function Layout() {
       <a href="#contenido" className="skip-link">Saltar al contenido</a>
       <header className="topbar">
         <div className="topbar-inner">
-          <Notificaciones />
+          <NotificationsBell />
           <span className="app-name">Biométrico SAE</span>
           <nav aria-label="Principal" ref={navRef}>
             {user.is_admin && <NavLink to="/inicio">Inicio</NavLink>}
@@ -80,7 +80,7 @@ export default function Layout() {
               </>
             )}
           </nav>
-          <CuentaMenu user={user} onLogout={handleLogout} />
+          <AccountMenu user={user} onLogout={handleLogout} />
         </div>
       </header>
       <main id="contenido" className="container">

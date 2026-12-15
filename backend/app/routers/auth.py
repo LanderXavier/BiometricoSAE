@@ -63,8 +63,8 @@ def refresh(request: Request, response: Response, db: Session = Depends(get_db))
     # Por seguridad se cierran todas las sesiones de ese usuario.
     # Excepcion: si se roto hace segundos es una carrera legitima (dos pestanas a la vez,
     # o la respuesta con la cookie nueva se perdio en la red), no un robo.
-    recien_rotado = saved.revoked_at is not None and utcnow() - saved.revoked_at < REFRESH_REUSE_GRACE
-    if saved.revoked_at is not None and not recien_rotado:
+    just_rotated = saved.revoked_at is not None and utcnow() - saved.revoked_at < REFRESH_REUSE_GRACE
+    if saved.revoked_at is not None and not just_rotated:
         revoke_all_refresh_tokens(db, saved.user_id)
         db.commit()
         return session_expired("Tu sesión se cerró por seguridad. Inicia sesión de nuevo.")
@@ -98,7 +98,7 @@ def me(user: models.User = Depends(get_current_user)):
 
 
 @router.post("/password", status_code=status.HTTP_204_NO_CONTENT)
-def cambiar_password(
+def change_password(
     data: schemas.PasswordIn, response: Response,
     db: Session = Depends(get_db), user: models.User = Depends(get_current_user),
 ):

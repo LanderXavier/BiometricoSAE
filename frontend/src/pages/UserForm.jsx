@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import api, { getErrorMessage } from '../api'
 import { useAuth } from '../auth.jsx'
 import { CancelButton, FormHeader, useDrawer } from '../components/Drawer.jsx'
-import Opciones from '../components/Opciones.jsx'
+import Options from '../components/Options.jsx'
 import { ErrorMessage, Loading } from '../components/Status.jsx'
 
 const emptyForm = {
@@ -106,8 +106,8 @@ export default function UserForm() {
   if (loading) return <Loading text="Cargando…" />
 
   // Al editar se muestra también el área o rol actual aunque esté inactivo, para no perderlo en el select
-  const opciones = (lista, actual) => lista.filter((x) => x.is_active || x.id === Number(actual))
-  const esYo = isEdit && me.id === Number(id)
+  const options = (list, current) => list.filter((x) => x.is_active || x.id === Number(current))
+  const isMe = isEdit && me.id === Number(id)
 
   return (
     <>
@@ -134,13 +134,13 @@ export default function UserForm() {
           <Field name="id_area" label="Área" error={errors.id_area}>
             <select {...bind('id_area')}>
               <option value="">Elige un área</option>
-              {opciones(areas, form.id_area).map((a) => <option key={a.id} value={a.id}>{a.iniciales} · {a.nombre}</option>)}
+              {options(areas, form.id_area).map((a) => <option key={a.id} value={a.id}>{a.iniciales} · {a.nombre}</option>)}
             </select>
           </Field>
           <Field name="id_rol" label="Rol" error={errors.id_rol}>
             <select {...bind('id_rol')}>
               <option value="">Elige un rol</option>
-              {opciones(roles, form.id_rol).map((r) => <option key={r.id} value={r.id}>{r.role_name}</option>)}
+              {options(roles, form.id_rol).map((r) => <option key={r.id} value={r.id}>{r.role_name}</option>)}
             </select>
           </Field>
         </div>
@@ -154,19 +154,19 @@ export default function UserForm() {
           </Field>
         </div>
 
-        <Opciones name="is_admin" legend="Tipo de usuario" value={form.is_admin} disabled={esYo}
+        <Options name="is_admin" legend="Tipo de usuario" value={form.is_admin} disabled={isMe}
           onChange={(v) => setForm({ ...form, is_admin: v })} opciones={[
             [false, 'Empleado', 'Timbra y pide permisos'],
             [true, 'Administrador', 'Además gestiona datos y aprueba permisos'],
           ]} />
         {isEdit && (
-          <Opciones name="is_active" legend="Estado" value={form.is_active} disabled={esYo}
+          <Options name="is_active" legend="Estado" value={form.is_active} disabled={isMe}
             onChange={(v) => setForm({ ...form, is_active: v })} opciones={[
               [true, 'Activo', 'Puede ingresar al sistema'],
               [false, 'Inactivo', 'No puede ingresar; sus registros se conservan'],
             ]} />
         )}
-        {esYo && <p className="hint">No puedes quitarte el rol de administrador ni desactivarte a ti mismo.</p>}
+        {isMe && <p className="hint">No puedes quitarte el rol de administrador ni desactivarte a ti mismo.</p>}
 
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={saving}>

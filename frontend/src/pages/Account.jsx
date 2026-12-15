@@ -1,27 +1,27 @@
 import { useState } from 'react'
-import api, { getErrorMessage, nombreCompleto } from '../api'
+import api, { getErrorMessage, fullName } from '../api'
 import { useAuth } from '../auth.jsx'
 
-const VACIO = { actual: '', nueva: '', repetir: '' }
+const EMPTY = { actual: '', nueva: '', repetir: '' }
 
-export default function Cuenta() {
+export default function Account() {
   const { user } = useAuth()
-  const [form, setForm] = useState(VACIO)
+  const [form, setForm] = useState(EMPTY)
   const [error, setError] = useState('')
   const [ok, setOk] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const set = (e) => { setForm({ ...form, [e.target.name]: e.target.value }); setOk(false) }
-  const noCoinciden = form.repetir && form.nueva !== form.repetir
+  const mismatch = form.repetir && form.nueva !== form.repetir
 
   async function handleSubmit(e) {
     e.preventDefault()
-    if (noCoinciden) return
+    if (mismatch) return
     setSaving(true)
     setError('')
     try {
       await api.post('/auth/password', { actual: form.actual, nueva: form.nueva })
-      setForm(VACIO)
+      setForm(EMPTY)
       setOk(true)
     } catch (err) {
       setError(getErrorMessage(err))
@@ -35,7 +35,7 @@ export default function Cuenta() {
       <div className="page-header">
         <div>
           <h1>Mi cuenta</h1>
-          <p className="page-meta">{nombreCompleto(user)} · {user.username}</p>
+          <p className="page-meta">{fullName(user)} · {user.username}</p>
         </div>
       </div>
 
@@ -58,8 +58,8 @@ export default function Cuenta() {
           <div className="field">
             <label htmlFor="repetir">Repite la contraseña nueva</label>
             <input id="repetir" name="repetir" type="password" autoComplete="new-password" value={form.repetir} onChange={set} required
-              aria-invalid={noCoinciden ? 'true' : undefined} aria-describedby={noCoinciden ? 'repetir-error' : undefined} />
-            {noCoinciden && <p id="repetir-error" className="field-error">No coincide con la contraseña nueva.</p>}
+              aria-invalid={mismatch ? 'true' : undefined} aria-describedby={mismatch ? 'repetir-error' : undefined} />
+            {mismatch && <p id="repetir-error" className="field-error">No coincide con la contraseña nueva.</p>}
           </div>
         </div>
         <p className="hint">Al cambiarla se cierran tus sesiones en otros equipos. En este sigues conectado.</p>

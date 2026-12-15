@@ -3,17 +3,17 @@ import { useAuth } from './auth.jsx'
 import Drawer from './components/Drawer.jsx'
 import Layout from './components/Layout.jsx'
 import Login from './pages/Login.jsx'
-import Timbrar from './pages/Timbrar.jsx'
-import Inicio from './pages/Inicio.jsx'
-import Cuenta from './pages/Cuenta.jsx'
-import Registros from './pages/Registros.jsx'
-import Permisos from './pages/Permisos.jsx'
-import PermisoForm from './pages/PermisoForm.jsx'
+import Punch from './pages/Punch.jsx'
+import Dashboard from './pages/Dashboard.jsx'
+import Account from './pages/Account.jsx'
+import Records from './pages/Records.jsx'
+import Permissions from './pages/Permissions.jsx'
+import PermissionForm from './pages/PermissionForm.jsx'
 import Users from './pages/Users.jsx'
 import UserForm from './pages/UserForm.jsx'
-import Horarios from './pages/Horarios.jsx'
-import HorarioForm from './pages/HorarioForm.jsx'
-import { CatalogoForm, CatalogoList } from './pages/Catalogo.jsx'
+import Schedules from './pages/Schedules.jsx'
+import ScheduleForm from './pages/ScheduleForm.jsx'
+import { CatalogForm, CatalogList } from './pages/Catalog.jsx'
 
 function PrivateRoute({ children }) {
   const { user, loading } = useAuth()
@@ -38,19 +38,19 @@ function Home() {
 const FORMS = {
   '/empleados/nuevo': <UserForm />,
   '/empleados/:id/editar': <UserForm />,
-  '/horarios/nuevo': <HorarioForm />,
-  '/horarios/:id/editar': <HorarioForm />,
-  '/areas/nueva': <CatalogoForm tipo="areas" />,
-  '/areas/:id/editar': <CatalogoForm tipo="areas" />,
-  '/roles/nuevo': <CatalogoForm tipo="roles" />,
-  '/roles/:id/editar': <CatalogoForm tipo="roles" />,
-  '/permisos/nuevo': <PermisoForm />,
-  '/permisos/:id/editar': <PermisoForm />,
+  '/horarios/nuevo': <ScheduleForm />,
+  '/horarios/:id/editar': <ScheduleForm />,
+  '/areas/nueva': <CatalogForm tipo="areas" />,
+  '/areas/:id/editar': <CatalogForm tipo="areas" />,
+  '/roles/nuevo': <CatalogForm tipo="roles" />,
+  '/roles/:id/editar': <CatalogForm tipo="roles" />,
+  '/permisos/nuevo': <PermissionForm />,
+  '/permisos/:id/editar': <PermissionForm />,
 }
 
 // Formularios que también abre el empleado; el resto es solo del admin
-const PARA_TODOS = ['/permisos/nuevo', '/permisos/:id/editar']
-const guard = (path, el) => (PARA_TODOS.includes(path) ? el : admin(el))
+const FOR_EVERYONE = ['/permisos/nuevo', '/permisos/:id/editar']
+const guard = (path, el) => (FOR_EVERYONE.includes(path) ? el : admin(el))
 
 export default function App() {
   const location = useLocation()
@@ -66,15 +66,15 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route element={<PrivateRoute><Layout /></PrivateRoute>}>
           <Route path="/" element={<Home />} />
-          <Route path="/inicio" element={admin(<Inicio />)} />
-          <Route path="/cuenta" element={<Cuenta />} />
-          <Route path="/timbrar" element={<Timbrar />} />
-          <Route path="/registros" element={<Registros />} />
-          <Route path="/permisos" element={<Permisos />} />
+          <Route path="/inicio" element={admin(<Dashboard />)} />
+          <Route path="/cuenta" element={<Account />} />
+          <Route path="/timbrar" element={<Punch />} />
+          <Route path="/registros" element={<Records />} />
+          <Route path="/permisos" element={<Permissions />} />
           <Route path="/empleados" element={admin(<Users />)} />
-          <Route path="/horarios" element={admin(<Horarios />)} />
-          <Route path="/areas" element={admin(<CatalogoList tipo="areas" />)} />
-          <Route path="/roles" element={admin(<CatalogoList tipo="roles" />)} />
+          <Route path="/horarios" element={admin(<Schedules />)} />
+          <Route path="/areas" element={admin(<CatalogList tipo="areas" />)} />
+          <Route path="/roles" element={admin(<CatalogList tipo="roles" />)} />
           {Object.entries(FORMS).map(([path, form]) => <Route key={path} path={path} element={guard(path, form)} />)}
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
