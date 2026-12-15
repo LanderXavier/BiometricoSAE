@@ -21,6 +21,8 @@ export default function Permisos() {
   const [error, setError] = useState('')
   // El admin entra directo a lo que tiene que revisar
   const [filtro, setFiltro] = useState(user.is_admin ? 'pendiente' : '')
+  // ¿Puede aprobar este permiso? Admin o responsable del área del que pide; nunca el propio
+  const puedeAprobar = (p) => p.user.id !== user.id && (user.is_admin || p.user.area?.responsable?.id === user.id)
   const [revisando, setRevisando] = useState(null)
 
   function load() {
@@ -46,12 +48,14 @@ export default function Permisos() {
 
   const contar = (estado) => permisos.filter((p) => !estado || p.estado === estado).length
   const visibles = permisos.filter((p) => !filtro || p.estado === filtro)
+  // El admin y el responsable de un área ven permisos de otras personas: se muestra de quién es cada uno
+  const veOtros = user.is_admin || permisos.some((p) => p.user.id !== user.id)
 
   return (
     <>
       <div className="page-header">
         <div>
-          <h1>{user.is_admin ? 'Permisos' : 'Mis permisos'}</h1>
+          <h1>{veOtros ? 'Permisos' : 'Mis permisos'}</h1>
           <p className="page-meta">Para un día o unas horas que todavía no llegan. Lo aprueba un administrador.</p>
         </div>
         <Link to="/permisos/nuevo" state={drawerLink} className="btn btn-primary btn-icon">
@@ -85,7 +89,7 @@ export default function Permisos() {
               {visibles.map((p) => {
                 const [estado, tag] = ESTADOS[p.estado]
                 const esMio = p.user.id === user.id
-                const puedeRevisar = user.is_admin && p.estado === 'pendiente' && !esMio
+                const puedeRevisar = p.estado === 'pendiente' && puedeAprobar(p)
                 const accion = esMio && p.estado === 'pendiente' ? 'Editar' : esMio || user.is_admin ? 'Ver' : null
                 return (
                   <li key={p.id} className={`permiso permiso-${p.estado}`}>
@@ -94,7 +98,7 @@ export default function Permisos() {
                       <span className="permiso-anio">{p.fecha.slice(0, 4)}</span>
                     </div>
                     <div className="permiso-info">
-                      {user.is_admin && (
+                      {veOtros && (
                         <p className="row-title">{nombreCompleto(p.user)}{p.user.area && <span className="row-sub-inline"> · {p.user.area.iniciales}</span>}</p>
                       )}
                       <p className="permiso-cuando">{cuando(p)}</p>
@@ -103,8 +107,8 @@ export default function Permisos() {
                     <div className="permiso-estado">
                       <span className={`tag ${tag}`}>{estado}</span>
                       {p.revisor && <span className="row-sub">por {nombreCompleto(p.revisor)}</span>}
-                      {user.is_admin && p.estado === 'pendiente' && p.user.id === user.id && (
-                        <span className="row-sub">Lo aprueba otro administrador</span>
+                      {veOtros && p.estado === 'pendiente' && p.user.id === user.id && (
+                        <span className="row-sub">Lo aprueba un administrador o el responsable de tu área</span>
                       )}
                       <div className="permiso-acciones">
                         {accion && (

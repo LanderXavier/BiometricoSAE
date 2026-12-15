@@ -293,3 +293,35 @@ def test_avisos_se_cierran_al_atender_el_permiso(client, monkeypatch, admin_head
     # Si el empleado lo elimina, la respuesta también deja de salir como nueva
     client.delete(f"/api/permisos/{p['id']}", headers=base["emp"])
     assert all(n["leida"] for n in client.get("/api/notificaciones", headers=base["emp"]).json())
+
+
+def test_responsable_de_area_aprueba(client, monkeypatch, admin_headers, base):
+    monkeypatch.setattr(services, "ahora_local", lambda: datetime(2026, 12, 9, 10, 0))
+    nuevo = lambda u, area: client.post("/api/users", json={
+        "nombres": u.title(), "apellidos": "Prueba", "email": f"{u}@sae.gob.ec", "username": u,
+        "password": "secreta123", "id_area": area, "id_rol": base["rol"]["id"],
+    }, headers=admin_headers).json()
+    area = base["area"]
+    jefe = nuevo("jefe", area["id"])
+    otra = client.post("/api/areas", json={"nombre": "Laboratorios", "iniciales": "DAL"}, headers=admin_headers).json()
+    nuevo("ajeno", otra["id"])
+
+    # Responsable inválido y válido
+    datos = {"nombre": area["nombre"], "iniciales": area["iniciales"]}
+    assert client.put(f"/api/areas/{area['id']}", json={**datos, "responsable_id": 9999}, headers=admin_headers).status_code == 422
+    r = client.put(f"/api/areas/{area['id']}", json={**datos, "responsable_id": jefe["id"]}, headers=admin_headers).json()
+    assert r["responsable"]["nombres"] == "Jefe"
+
+    jefe_h, ajeno_h = auth(client, "jefe", "secreta123"), auth(client, "ajeno", "secreta123")
+    p = client.post("/api/permisos", json={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=base["emp"]).json()
+    # Al jefe del área le llega el aviso y lo ve en su lista; al de otra área no
+    assert "pide permiso" in client.get("/api/notificaciones", headers=jefe_h).json()[0]["mensaje"]
+    assert client.get("/api/notificaciones", headers=ajeno_h).json() == []
+    assert [x["id"] for x in client.get("/api/permisos", headers=jefe_h).json()] == [p["id"]]
+    assert client.get("/api/permisos", headers=ajeno_h).json() == []
+
+    assert client.put(f"/api/permisos/{p['id']}/revisar", json={"aprobado": True}, headers=ajeno_h).status_code == 403
+    assert client.put(f"/api/permisos/{p['id']}/revisar", json={"aprobado": True}, headers=jefe_h).json()["estado"] == "aprobado"
+    # El jefe no aprueba el suyo
+    propio = client.post("/api/permisos", json={"fecha": "2026-12-11", "motivo": "Trámite"}, headers=jefe_h).json()
+    assert client.put(f"/api/permisos/{propio['id']}/revisar", json={"aprobado": True}, headers=jefe_h).status_code == 403

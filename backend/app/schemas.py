@@ -17,11 +17,22 @@ class AreaIn(BaseModel):
     nombre: str = Field(min_length=3, max_length=120)
     iniciales: str = Field(min_length=2, max_length=10, pattern=r"^[A-Za-z]+$")
     is_active: bool = True
+    responsable_id: int | None = None
+
+
+class Persona(BaseModel):
+    """Nombre corto, sin área, para no anidar área -> responsable -> área sin fin."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    nombres: str
+    apellidos: str
 
 
 class AreaOut(AreaIn):
     model_config = ConfigDict(from_attributes=True)
     id: int
+    responsable: Persona | None = None
 
 
 class RolIn(BaseModel):
