@@ -116,7 +116,7 @@ export default function Records() {
                 <td data-label="Lugar">{r.lugar === 'oficina' ? 'Oficina' : 'Domicilio'}</td>
                 <td data-label="Ingreso"><TimeCell value={r.ingreso} flag={r.atraso && 'Atraso'} /></td>
                 <td data-label="Almuerzo"><TimeCell value={r.almuerzo} /></td>
-                <td data-label="Regreso"><TimeCell value={r.regreso_almuerzo} flag={r.exceso_almuerzo && 'Exceso'} /></td>
+                <td data-label="Regreso"><TimeCell value={r.regreso_almuerzo} flag={r.exceso_almuerzo ? 'Exceso' : r.regreso_automatico && 'Automático'} /></td>
                 <td data-label="Salida">
                   <span className="cell-salida">
                     <TimeCell value={r.salida} flag={r.salida_automatica && 'Automática'} />

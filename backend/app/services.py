@@ -83,8 +83,13 @@ def clock_out_limit(fecha, schedule: models.Schedule) -> datetime:
     return datetime.combine(fecha, schedule.salida) + timedelta(minutes=schedule.minutos_cierre)
 
 
+def lunch_return_limit(fecha, schedule: models.Schedule) -> datetime:
+    """Pasada esta hora el sistema pone el regreso del almuerzo a quien salió y no lo marcó."""
+    return datetime.combine(fecha, schedule.regreso_almuerzo) + timedelta(minutes=schedule.minutos_cierre)
+
+
 def close_forgotten(db: Session, now: datetime):
-    """Pone la salida del horario a las jornadas que quedaron abiertas pasado el límite.
+    """Pone el regreso del almuerzo y la salida a las jornadas que quedaron abiertas pasado el límite.
 
     Se llama al leer o timbrar (no hace falta un proceso programado).
     shortcut: usa el horario activo de hoy también para días anteriores; guardar el horario por día si algún día cambian seguido.
@@ -95,12 +100,21 @@ def close_forgotten(db: Session, now: datetime):
     open_records = db.scalars(select(models.Attendance).where(
         models.Attendance.salida.is_(None), models.Attendance.fecha <= now.date()
     )).all()
+    # Regreso olvidado: se pone el tiempo de almuerzo permitido (sin pasarse de la ventana), sin exceso
+    returns = [rec for rec in open_records
+               if rec.almuerzo and not rec.regreso_almuerzo and now > lunch_return_limit(rec.fecha, schedule)]
+    for rec in returns:
+        rec.regreso_almuerzo = max(rec.almuerzo, min(
+            rec.almuerzo + timedelta(minutes=schedule.minutos_almuerzo),
+            datetime.combine(rec.fecha, schedule.regreso_almuerzo),
+        ))
+        rec.regreso_automatico = True
     closed = [rec for rec in open_records if now > clock_out_limit(rec.fecha, schedule)]
     for rec in closed:
         # Nunca antes del ingreso (por si alguien entró después de la hora de salida)
         rec.salida = max(datetime.combine(rec.fecha, schedule.salida), rec.ingreso)
         rec.salida_automatica = True
-    if closed:
+    if closed or returns:
         db.commit()
 
 

@@ -140,6 +140,7 @@ class AttendanceOut(BaseModel):
     atraso: bool
     exceso_almuerzo: bool
     salida_automatica: bool
+    regreso_automatico: bool = False
     user: UserBrief
 
 
