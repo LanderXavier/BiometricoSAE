@@ -39,14 +39,17 @@ export default function Drawer({ children }) {
     close()
   }
 
-  // Un clic en la zona oscura (fuera del panel) cierra
+  // Un clic en la zona oscura (fuera del panel) cierra. Tiene que empezar ahí también: al seleccionar texto
+  // arrastrando y soltar fuera del panel, el navegador lo cuenta como clic en la zona oscura y se perdía el formulario
+  const pressedOutside = useRef(false)
   function handleClick(e) {
-    if (e.target === ref.current) close()
+    if (e.target === ref.current && pressedOutside.current) close()
   }
 
   return (
     <DrawerContext.Provider value={{ close, titleId }}>
-      <dialog ref={ref} className="drawer" aria-labelledby={titleId} onCancel={handleCancel} onClick={handleClick}>
+      <dialog ref={ref} className="drawer" aria-labelledby={titleId} onCancel={handleCancel} onClick={handleClick}
+        onPointerDown={(e) => { pressedOutside.current = e.target === ref.current }}>
         <div className="drawer-body">
           <button type="button" className="drawer-close" onClick={() => close()} aria-label="Cerrar">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" /></svg>
