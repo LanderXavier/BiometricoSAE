@@ -6,6 +6,30 @@ import useCerrarFuera from './useCerrarFuera.js'
 
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms))
 
+// Tono corto de dos notas generado por el navegador (Web Audio): sin archivos ni derechos de autor
+let audio = null
+function sonar() {
+  try {
+    audio ??= new AudioContext()
+    const t = audio.currentTime
+    ;[[880, 0], [1320, 0.12]].forEach(([frecuencia, retraso]) => {
+      const osc = audio.createOscillator()
+      const vol = audio.createGain()
+      osc.frequency.value = frecuencia
+      vol.gain.setValueAtTime(0.0001, t + retraso)
+      vol.gain.exponentialRampToValueAtTime(0.2, t + retraso + 0.02)
+      vol.gain.exponentialRampToValueAtTime(0.0001, t + retraso + 0.35)
+      osc.connect(vol).connect(audio.destination)
+      osc.start(t + retraso)
+      osc.stop(t + retraso + 0.4)
+    })
+  } catch { /* navegador sin Web Audio: la alerta se ve igual */ }
+}
+// Los navegadores solo dejan sonar después de que la persona tocó la página una vez
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => { audio ??= new AudioContext(); audio.resume() }, { once: true })
+}
+
 // Canal en vivo (SSE): el servidor manda cada notificación apenas se crea, sin recargar la página.
 // Se usa fetch y no EventSource porque EventSource no deja enviar el token en la cabecera.
 function useNotificacionesEnVivo(onSync, onNueva) {
@@ -54,7 +78,15 @@ function useNotificacionesEnVivo(onSync, onNueva) {
       }
     }
     conectar()
-    return () => ctrl.abort()
+    // Al volver a la app (otra pestaña, celular desbloqueado) se resincroniza: lo que otro admin
+    // ya atendió deja de verse como nuevo sin esperar a una reconexión
+    const alVolver = () => document.visibilityState === 'visible' &&
+      api.get('/notificaciones').then((r) => cb.current.onSync(r.data)).catch(() => {})
+    document.addEventListener('visibilitychange', alVolver)
+    return () => {
+      ctrl.abort()
+      document.removeEventListener('visibilitychange', alVolver)
+    }
   }, [])
 }
 
@@ -103,9 +135,8 @@ export default function Notificaciones() {
 
   useNotificacionesEnVivo(
     (lista) => {
-      const nuevas = lista.filter((n) => !n.leida && !vistas.current?.has(n.id))
-      // Al entrar se avisa de las que ya estaban sin leer; después, solo de las que van llegando
-      if (nuevas.length) setAlerta(nuevas.length === 1 ? nuevas[0].mensaje : `Tienes ${nuevas.length} notificaciones nuevas.`)
+      // Las que ya estaban se muestran solo en el contador de la campana; la alerta y el sonido
+      // son para las que llegan en vivo (antes la alerta volvía a salir en cada recarga)
       vistas.current = new Set(lista.map((n) => n.id))
       setItems(lista)
     },
@@ -114,6 +145,7 @@ export default function Notificaciones() {
       vistas.current?.add(n.id)
       setItems((prev) => [n, ...prev].slice(0, 30))
       setAlerta(n.mensaje)
+      sonar()
     },
   )
 
@@ -139,6 +171,13 @@ export default function Notificaciones() {
     if (!open && sinLeer) api.post('/notificaciones/leidas').catch(() => {})
   }
 
+  // Cerrar la alerta o ir a verla cuenta como leído: si no, vuelve a salir al recargar
+  function descartarAlerta() {
+    setAlerta(null)
+    setItems((prev) => prev.map((n) => ({ ...n, leida: true })))
+    if (sinLeer) api.post('/notificaciones/leidas').catch(() => {})
+  }
+
   function borrar(id) {
     setItems((prev) => prev.filter((n) => n.id !== id))
     api.delete(`/notificaciones/${id}`).catch(() => {})
@@ -160,8 +199,8 @@ export default function Notificaciones() {
         <div className="notis-alerta" role="alert">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
           <p>{alerta}</p>
-          <Link to="/permisos" className="btn btn-small" onClick={() => setAlerta(null)}>Ver</Link>
-          <button type="button" className="notis-alerta-cerrar" onClick={() => setAlerta(null)} aria-label="Cerrar alerta">
+          <Link to="/permisos" className="btn btn-small" onClick={descartarAlerta}>Ver</Link>
+          <button type="button" className="notis-alerta-cerrar" onClick={descartarAlerta} aria-label="Cerrar alerta">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" /></svg>
           </button>
         </div>

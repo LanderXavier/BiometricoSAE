@@ -15,10 +15,10 @@ permisos = APIRouter(prefix="/api/permisos", tags=["Permisos"])
 notificaciones = APIRouter(prefix="/api/notificaciones", tags=["Notificaciones"])
 
 
-def notificar(db: Session, tareas: BackgroundTasks, user_ids, mensaje: str):
+def notificar(db: Session, tareas: BackgroundTasks, user_ids, mensaje: str, permiso_id: int | None = None):
     # Hora local, como las marcaciones (el now() de la base puede estar en UTC)
     ahora = services.ahora_local()
-    db.add_all(models.Notificacion(user_id=uid, mensaje=mensaje, created_at=ahora) for uid in user_ids)
+    db.add_all(models.Notificacion(user_id=uid, mensaje=mensaje, created_at=ahora, permiso_id=permiso_id) for uid in user_ids)
     # El push sale después de responder; si el endpoint falla antes del commit, no se envía
     tareas.add_task(push.enviar, list(user_ids), mensaje)
 
@@ -46,11 +46,16 @@ def validar_futuro(data: schemas.PermisoIn):
         raise services.error(422, "El permiso debe ser para un día posterior o para una hora que todavía no llega.")
 
 
-def avisar_admins(db: Session, tareas: BackgroundTasks, user: models.User, mensaje: str):
+def resolver_avisos(db: Session, permiso_id: int):
+    """El permiso ya se atendió (revisado, cambiado o eliminado): sus avisos dejan de salir como nuevos para todos."""
+    db.execute(update(models.Notificacion).where(models.Notificacion.permiso_id == permiso_id).values(leida=True))
+
+
+def avisar_admins(db: Session, tareas: BackgroundTasks, user: models.User, mensaje: str, permiso_id: int | None = None):
     admins = db.scalars(select(models.User.id).where(
         models.User.is_admin.is_(True), models.User.is_active.is_(True), models.User.id != user.id
     )).all()
-    notificar(db, tareas, admins, f"{user.nombres} {user.apellidos} {mensaje}")
+    notificar(db, tareas, admins, f"{user.nombres} {user.apellidos} {mensaje}", permiso_id)
 
 
 def buscar(db: Session, permiso_id: int) -> models.Permiso:
@@ -66,7 +71,8 @@ def pedir(data: schemas.PermisoIn, tareas: BackgroundTasks, db: Session = Depend
     permiso = models.Permiso(user_id=user.id, **data.model_dump())
     permiso.motivo = permiso.motivo.strip()
     db.add(permiso)
-    avisar_admins(db, tareas, user, f"pide permiso para el {describir(permiso)}.")
+    db.flush()  # para tener el id y ligarlo a los avisos
+    avisar_admins(db, tareas, user, f"pide permiso para el {describir(permiso)}.", permiso.id)
     db.commit()
     db.refresh(permiso)
     return permiso
@@ -84,7 +90,8 @@ def editar(permiso_id: int, data: schemas.PermisoIn, tareas: BackgroundTasks, db
     for field, value in data.model_dump().items():
         setattr(permiso, field, value)
     permiso.motivo = permiso.motivo.strip()
-    avisar_admins(db, tareas, user, f"cambió su permiso: ahora es para el {describir(permiso)}.")
+    resolver_avisos(db, permiso.id)
+    avisar_admins(db, tareas, user, f"cambió su permiso: ahora es para el {describir(permiso)}.", permiso.id)
     db.commit()
     db.refresh(permiso)
     return permiso
@@ -96,6 +103,7 @@ def eliminar(permiso_id: int, tareas: BackgroundTasks, db: Session = Depends(get
     permiso = buscar(db, permiso_id)
     if permiso.user_id != user.id and not user.is_admin:
         raise services.error(403, "Solo puedes eliminar tus propios permisos.")
+    resolver_avisos(db, permiso.id)
     if permiso.user_id == user.id:
         avisar_admins(db, tareas, user, f"eliminó su permiso del {describir(permiso)}.")
     else:
@@ -114,7 +122,9 @@ def revisar(permiso_id: int, data: schemas.RevisarIn, tareas: BackgroundTasks, d
         raise services.error(409, "Ese permiso ya fue revisado.")
     permiso.estado = "aprobado" if data.aprobado else "rechazado"
     permiso.revisado_por = admin.id
-    notificar(db, tareas, [permiso.user_id], f"Tu permiso del {describir(permiso)} fue {permiso.estado} por {admin.nombres} {admin.apellidos}.")
+    # Ya lo revisó un admin: a los demás admins tampoco les debe seguir saliendo
+    resolver_avisos(db, permiso.id)
+    notificar(db, tareas, [permiso.user_id], f"Tu permiso del {describir(permiso)} fue {permiso.estado} por {admin.nombres} {admin.apellidos}.", permiso.id)
     db.commit()
     db.refresh(permiso)
     return permiso

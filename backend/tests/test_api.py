@@ -272,3 +272,24 @@ def test_suscripcion_push(client, admin_headers, base):
     assert client.post("/api/push/suscripcion", json=sub, headers=admin_headers).status_code == 204
     assert client.post("/api/push/baja", json={"endpoint": sub["endpoint"]}, headers=admin_headers).status_code == 204
     assert client.get("/api/notificaciones/stream").status_code == 401
+
+
+def test_avisos_se_cierran_al_atender_el_permiso(client, monkeypatch, admin_headers, base):
+    monkeypatch.setattr(services, "ahora_local", lambda: datetime(2026, 12, 9, 10, 0))
+    # Un segundo admin, para ver que la revisión de uno cierra el aviso del otro
+    client.post("/api/users", json={
+        "nombres": "Rosa", "apellidos": "Vera", "email": "rosa@sae.gob.ec", "username": "rosa",
+        "password": "secreta123", "id_area": base["area"]["id"], "id_rol": base["rol"]["id"], "is_admin": True,
+    }, headers=admin_headers)
+    rosa = auth(client, "rosa", "secreta123")
+    p = client.post("/api/permisos", json={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=base["emp"]).json()
+    assert [n["leida"] for n in client.get("/api/notificaciones", headers=rosa).json()] == [False]
+
+    client.put(f"/api/permisos/{p['id']}/revisar", json={"aprobado": True}, headers=admin_headers)
+    assert [n["leida"] for n in client.get("/api/notificaciones", headers=rosa).json()] == [True]
+    # Al empleado sí le llega la respuesta como nueva
+    assert client.get("/api/notificaciones", headers=base["emp"]).json()[0]["leida"] is False
+
+    # Si el empleado lo elimina, la respuesta también deja de salir como nueva
+    client.delete(f"/api/permisos/{p['id']}", headers=base["emp"])
+    assert all(n["leida"] for n in client.get("/api/notificaciones", headers=base["emp"]).json())
