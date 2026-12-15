@@ -1,27 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import api, { formatDate, formatHora, getAccessToken, refreshAccessToken } from '../api'
-import { activarPush, esIosSinInstalar, estadoPush } from '../push'
-import useCerrarFuera from './useCerrarFuera.js'
+import api, { formatDate, formatTime, getAccessToken, refreshAccessToken } from '../api'
+import { enablePush, isIosNotInstalled, pushStatus } from '../push'
+import useClickOutside from './useClickOutside.js'
 
-const esperar = (ms) => new Promise((r) => setTimeout(r, ms))
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
 // Tono corto de dos notas generado por el navegador (Web Audio): sin archivos ni derechos de autor
 let audio = null
-function sonar() {
+function playChime() {
   try {
     audio ??= new AudioContext()
     const t = audio.currentTime
-    ;[[880, 0], [1320, 0.12]].forEach(([frecuencia, retraso]) => {
+    ;[[880, 0], [1320, 0.12]].forEach(([freq, startDelay]) => {
       const osc = audio.createOscillator()
-      const vol = audio.createGain()
-      osc.frequency.value = frecuencia
-      vol.gain.setValueAtTime(0.0001, t + retraso)
-      vol.gain.exponentialRampToValueAtTime(0.2, t + retraso + 0.02)
-      vol.gain.exponentialRampToValueAtTime(0.0001, t + retraso + 0.35)
-      osc.connect(vol).connect(audio.destination)
-      osc.start(t + retraso)
-      osc.stop(t + retraso + 0.4)
+      const volume = audio.createGain()
+      osc.frequency.value = freq
+      volume.gain.setValueAtTime(0.0001, t + startDelay)
+      volume.gain.exponentialRampToValueAtTime(0.2, t + startDelay + 0.02)
+      volume.gain.exponentialRampToValueAtTime(0.0001, t + startDelay + 0.35)
+      osc.connect(volume).connect(audio.destination)
+      osc.start(t + startDelay)
+      osc.stop(t + startDelay + 0.4)
     })
   } catch { /* navegador sin Web Audio: la alerta se ve igual */ }
 }
@@ -32,19 +32,19 @@ if (typeof window !== 'undefined') {
 
 // Canal en vivo (SSE): el servidor manda cada notificación apenas se crea, sin recargar la página.
 // Se usa fetch y no EventSource porque EventSource no deja enviar el token en la cabecera.
-function useNotificacionesEnVivo(onSync, onNueva) {
-  const cb = useRef({ onSync, onNueva })
-  useEffect(() => { cb.current = { onSync, onNueva } })
+function useLiveNotifications(onSync, onNew) {
+  const cb = useRef({ onSync, onNew })
+  useEffect(() => { cb.current = { onSync, onNew } })
 
   useEffect(() => {
     const ctrl = new AbortController()
-    async function conectar() {
-      let espera = 1000
+    async function connect() {
+      let delay = 1000
       while (!ctrl.signal.aborted) {
         try {
           // Al (re)conectar se trae la lista completa por si algo llegó mientras no había conexión
-          const lista = await api.get('/notificaciones')
-          cb.current.onSync(lista.data)
+          const list = await api.get('/notificaciones')
+          cb.current.onSync(list.data)
           const token = getAccessToken() || await refreshAccessToken()
           const res = await fetch(`${api.defaults.baseURL}/notificaciones/stream`, {
             headers: { Authorization: `Bearer ${token}` }, signal: ctrl.signal,
@@ -54,109 +54,109 @@ function useNotificacionesEnVivo(onSync, onNueva) {
             continue
           }
           if (!res.ok) throw new Error(String(res.status))
-          espera = 1000
-          const lector = res.body.pipeThrough(new TextDecoderStream()).getReader()
+          delay = 1000
+          const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
           let buffer = ''
           for (;;) {
-            const { value, done } = await lector.read()
+            const { value, done } = await reader.read()
             if (done) break
             buffer += value
-            let fin
-            while ((fin = buffer.indexOf('\n\n')) >= 0) {
-              const bloque = buffer.slice(0, fin)
-              buffer = buffer.slice(fin + 2)
-              const data = bloque.split('\n').filter((l) => l.startsWith('data: ')).map((l) => l.slice(6)).join('')
-              if (data) cb.current.onNueva(JSON.parse(data))
+            let end
+            while ((end = buffer.indexOf('\n\n')) >= 0) {
+              const block = buffer.slice(0, end)
+              buffer = buffer.slice(end + 2)
+              const data = block.split('\n').filter((l) => l.startsWith('data: ')).map((l) => l.slice(6)).join('')
+              if (data) cb.current.onNew(JSON.parse(data))
             }
           }
         } catch {
           if (ctrl.signal.aborted) return
         }
         // Se cortó (sin internet, servidor reiniciando): se reintenta cada vez más espaciado, hasta 30 s
-        await esperar(espera)
-        espera = Math.min(espera * 2, 30000)
+        await wait(delay)
+        delay = Math.min(delay * 2, 30000)
       }
     }
-    conectar()
+    connect()
     // Al volver a la app (otra pestaña, celular desbloqueado) se resincroniza: lo que otro admin
     // ya atendió deja de verse como nuevo sin esperar a una reconexión
-    const alVolver = () => document.visibilityState === 'visible' &&
+    const onReturn = () => document.visibilityState === 'visible' &&
       api.get('/notificaciones').then((r) => cb.current.onSync(r.data)).catch(() => {})
-    document.addEventListener('visibilitychange', alVolver)
+    document.addEventListener('visibilitychange', onReturn)
     return () => {
       ctrl.abort()
-      document.removeEventListener('visibilitychange', alVolver)
+      document.removeEventListener('visibilitychange', onReturn)
     }
   }, [])
 }
 
-function AvisosDispositivo() {
-  const [estado, setEstado] = useState(null)
-  const [cargando, setCargando] = useState(false)
+function DeviceAlerts() {
+  const [status, setStatus] = useState(null)
+  const [busy, setBusy] = useState(false)
 
-  useEffect(() => { estadoPush().then(setEstado).catch(() => setEstado(null)) }, [])
+  useEffect(() => { pushStatus().then(setStatus).catch(() => setStatus(null)) }, [])
 
-  async function activar() {
-    setCargando(true)
+  async function enable() {
+    setBusy(true)
     try {
-      setEstado(await activarPush())
+      setStatus(await enablePush())
     } catch {
-      setEstado('error')
+      setStatus('error')
     } finally {
-      setCargando(false)
+      setBusy(false)
     }
   }
 
-  if (estado === null && esIosSinInstalar()) {
+  if (status === null && isIosNotInstalled()) {
     return <p className="notis-push">Para recibir avisos con el iPhone bloqueado: toca <strong>Compartir → Agregar a inicio</strong> y abre la app desde ese ícono.</p>
   }
-  if (estado === null || estado === 'activo') return null
-  if (estado === 'bloqueado') {
+  if (status === null || status === 'activo') return null
+  if (status === 'bloqueado') {
     return <p className="notis-push">Bloqueaste los avisos de este sitio. Actívalos en los permisos del navegador (el candado junto a la dirección).</p>
   }
   return (
     <div className="notis-push">
-      <p>{estado === 'error' ? 'No se pudieron activar. Intenta de nuevo.' : 'Recibe los avisos aunque tengas la app cerrada.'}</p>
-      <button type="button" className="btn btn-small btn-primary" onClick={activar} disabled={cargando}>
-        {cargando ? 'Activando…' : 'Activar en este dispositivo'}
+      <p>{status === 'error' ? 'No se pudieron activar. Intenta de nuevo.' : 'Recibe los avisos aunque tengas la app cerrada.'}</p>
+      <button type="button" className="btn btn-small btn-primary" onClick={enable} disabled={busy}>
+        {busy ? 'Activando…' : 'Activar en este dispositivo'}
       </button>
     </div>
   )
 }
 
-export default function Notificaciones() {
+export default function NotificationsBell() {
   const [items, setItems] = useState([])
   const [open, setOpen] = useState(false)
   // Alerta dentro de la página cuando llega algo nuevo
-  const [alerta, setAlerta] = useState(null)
-  const vistas = useRef(null)
+  const [notice, setNotice] = useState(null)
+  const seen = useRef(null)
   const ref = useRef(null)
-  const sinLeer = items.filter((n) => !n.leida).length
+  const unread = items.filter((n) => !n.leida).length
 
-  useNotificacionesEnVivo(
-    (lista) => {
+  useLiveNotifications(
+    (list) => {
       // Las que ya estaban se muestran solo en el contador de la campana; la alerta y el sonido
       // son para las que llegan en vivo (antes la alerta volvía a salir en cada recarga)
-      vistas.current = new Set(lista.map((n) => n.id))
-      setItems(lista)
+      seen.current = new Set(list.map((n) => n.id))
+      setItems(list)
     },
     (n) => {
-      if (vistas.current?.has(n.id)) return
-      vistas.current?.add(n.id)
+      if (seen.current?.has(n.id)) return
+      seen.current?.add(n.id)
       setItems((prev) => [n, ...prev].slice(0, 30))
-      setAlerta(n.mensaje)
-      sonar()
+      setNotice(n.mensaje)
+      playChime()
     },
   )
 
   // La alerta se va sola a los 10 segundos
   useEffect(() => {
-    if (!alerta) return
-    const timer = setTimeout(() => setAlerta(null), 10000)
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(null), 10000)
     return () => clearTimeout(timer)
-  }, [alerta])
+  }, [notice])
 
-  useCerrarFuera(ref, open, () => setOpen(false))
+  useClickOutside(ref, open, () => setOpen(false))
 
   // Al cerrar el panel dejan de verse como nuevas
   useEffect(() => {
@@ -166,24 +166,24 @@ export default function Notificaciones() {
 
   function toggle() {
     setOpen(!open)
-    setAlerta(null)
+    setNotice(null)
     // Al abrir se marcan como leídas en el servidor; el resaltado se mantiene hasta cerrar
-    if (!open && sinLeer) api.post('/notificaciones/leidas').catch(() => {})
+    if (!open && unread) api.post('/notificaciones/leidas').catch(() => {})
   }
 
   // Cerrar la alerta o ir a verla cuenta como leído: si no, vuelve a salir al recargar
-  function descartarAlerta() {
-    setAlerta(null)
+  function dismissNotice() {
+    setNotice(null)
     setItems((prev) => prev.map((n) => ({ ...n, leida: true })))
-    if (sinLeer) api.post('/notificaciones/leidas').catch(() => {})
+    if (unread) api.post('/notificaciones/leidas').catch(() => {})
   }
 
-  function borrar(id) {
+  function remove(id) {
     setItems((prev) => prev.filter((n) => n.id !== id))
     api.delete(`/notificaciones/${id}`).catch(() => {})
   }
 
-  function borrarTodas() {
+  function removeAll() {
     setItems([])
     api.delete('/notificaciones').catch(() => {})
   }
@@ -191,16 +191,16 @@ export default function Notificaciones() {
   return (
     <div className="notis" ref={ref}>
       <button type="button" className="notis-btn" onClick={toggle} aria-expanded={open} aria-controls="notis-panel"
-        aria-label={sinLeer ? `Notificaciones, ${sinLeer} sin leer` : 'Notificaciones'}>
+        aria-label={unread ? `Notificaciones, ${unread} sin leer` : 'Notificaciones'}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
-        {sinLeer > 0 && <span className="notis-count num" aria-hidden="true">{sinLeer > 9 ? '9+' : sinLeer}</span>}
+        {unread > 0 && <span className="notis-count num" aria-hidden="true">{unread > 9 ? '9+' : unread}</span>}
       </button>
-      {alerta && !open && (
+      {notice && !open && (
         <div className="notis-alerta" role="alert">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
-          <p>{alerta}</p>
-          <Link to="/permisos" className="btn btn-small" onClick={descartarAlerta}>Ver</Link>
-          <button type="button" className="notis-alerta-cerrar" onClick={descartarAlerta} aria-label="Cerrar alerta">
+          <p>{notice}</p>
+          <Link to="/permisos" className="btn btn-small" onClick={dismissNotice}>Ver</Link>
+          <button type="button" className="notis-alerta-cerrar" onClick={dismissNotice} aria-label="Cerrar alerta">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" /></svg>
           </button>
         </div>
@@ -209,7 +209,7 @@ export default function Notificaciones() {
         <div id="notis-panel" className="notis-panel">
           <div className="notis-cabecera">
             <p className="notis-titulo">Notificaciones</p>
-            {items.length > 0 && <button type="button" className="notis-limpiar" onClick={borrarTodas}>Borrar todas</button>}
+            {items.length > 0 && <button type="button" className="notis-limpiar" onClick={removeAll}>Borrar todas</button>}
           </div>
           {items.length === 0 ? (
             <p className="notis-vacio">No tienes notificaciones.</p>
@@ -219,16 +219,16 @@ export default function Notificaciones() {
                 <li key={n.id} className={n.leida ? undefined : 'notis-nueva'}>
                   <Link to="/permisos" onClick={() => setOpen(false)}>
                     {n.mensaje}
-                    <span className="notis-fecha">{formatDate(n.created_at)} {formatHora(n.created_at)}</span>
+                    <span className="notis-fecha">{formatDate(n.created_at)} {formatTime(n.created_at)}</span>
                   </Link>
-                  <button type="button" className="notis-borrar" onClick={() => borrar(n.id)} aria-label="Borrar esta notificación">
+                  <button type="button" className="notis-borrar" onClick={() => remove(n.id)} aria-label="Borrar esta notificación">
                     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" /></svg>
                   </button>
                 </li>
               ))}
             </ul>
           )}
-          <AvisosDispositivo />
+          <DeviceAlerts />
         </div>
       )}
     </div>

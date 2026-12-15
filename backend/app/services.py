@@ -14,7 +14,7 @@ from app import models
 from app.config import TIMEZONE
 
 
-def ahora_local() -> datetime:
+def local_now() -> datetime:
     # Hora local sin zona: así se guarda y así se compara con el horario
     return datetime.now(ZoneInfo(TIMEZONE)).replace(tzinfo=None, microsecond=0)
 
@@ -27,104 +27,104 @@ def hhmm(t) -> str:
     return t.strftime("%H:%M")
 
 
-def horario_activo(db: Session) -> models.Horario | None:
-    return db.scalar(select(models.Horario).where(models.Horario.is_active.is_(True)))
+def active_schedule(db: Session) -> models.Schedule | None:
+    return db.scalar(select(models.Schedule).where(models.Schedule.is_active.is_(True)))
 
 
-def registro_del_dia(db: Session, user_id: int, ahora: datetime) -> models.Biometrico | None:
-    return db.scalar(select(models.Biometrico).where(
-        models.Biometrico.user_id == user_id, models.Biometrico.fecha == ahora.date()
+def day_record(db: Session, user_id: int, now: datetime) -> models.Attendance | None:
+    return db.scalar(select(models.Attendance).where(
+        models.Attendance.user_id == user_id, models.Attendance.fecha == now.date()
     ))
 
 
-def limite_ingreso(fecha, horario: models.Horario) -> datetime:
+def clock_in_limit(fecha, schedule: models.Schedule) -> datetime:
     """Hasta esta hora el ingreso no cuenta como atraso (hora de ingreso + tolerancia)."""
-    return datetime.combine(fecha, horario.hora_ingreso) + timedelta(minutes=horario.minutos_tolerancia)
+    return datetime.combine(fecha, schedule.hora_ingreso) + timedelta(minutes=schedule.minutos_tolerancia)
 
 
-def limite_salida(fecha, horario: models.Horario) -> datetime:
+def clock_out_limit(fecha, schedule: models.Schedule) -> datetime:
     """Pasada esta hora el sistema pone la salida a quien no la marcó (no hay horas extra)."""
-    return datetime.combine(fecha, horario.salida) + timedelta(minutes=horario.minutos_cierre)
+    return datetime.combine(fecha, schedule.salida) + timedelta(minutes=schedule.minutos_cierre)
 
 
-def cerrar_olvidados(db: Session, ahora: datetime):
+def close_forgotten(db: Session, now: datetime):
     """Pone la salida del horario a las jornadas que quedaron abiertas pasado el límite.
 
     Se llama al leer o timbrar (no hace falta un proceso programado).
     shortcut: usa el horario activo de hoy también para días anteriores; guardar el horario por día si algún día cambian seguido.
     """
-    horario = horario_activo(db)
-    if horario is None:
+    schedule = active_schedule(db)
+    if schedule is None:
         return
-    abiertos = db.scalars(select(models.Biometrico).where(
-        models.Biometrico.salida.is_(None), models.Biometrico.fecha <= ahora.date()
+    open_records = db.scalars(select(models.Attendance).where(
+        models.Attendance.salida.is_(None), models.Attendance.fecha <= now.date()
     )).all()
-    cerrados = [reg for reg in abiertos if ahora > limite_salida(reg.fecha, horario)]
-    for reg in cerrados:
+    closed = [rec for rec in open_records if now > clock_out_limit(rec.fecha, schedule)]
+    for rec in closed:
         # Nunca antes del ingreso (por si alguien entró después de la hora de salida)
-        reg.salida = max(datetime.combine(reg.fecha, horario.salida), reg.ingreso)
-        reg.salida_automatica = True
-    if cerrados:
+        rec.salida = max(datetime.combine(rec.fecha, schedule.salida), rec.ingreso)
+        rec.salida_automatica = True
+    if closed:
         db.commit()
 
 
-def siguiente_marca(reg: models.Biometrico | None, horario: models.Horario, ahora: datetime) -> str | None:
-    if reg is None:
+def next_mark(rec: models.Attendance | None, schedule: models.Schedule, now: datetime) -> str | None:
+    if rec is None:
         return "ingreso"
-    if reg.salida:
+    if rec.salida:
         return None
-    if reg.regreso_almuerzo:
+    if rec.regreso_almuerzo:
         return "salida"
-    if reg.almuerzo:
+    if rec.almuerzo:
         return "regreso_almuerzo"
     # Si ya cerró la ventana de almuerzo y no salió a almorzar, lo que sigue es la salida
-    return "salida" if ahora.time() > horario.regreso_almuerzo else "almuerzo"
+    return "salida" if now.time() > schedule.regreso_almuerzo else "almuerzo"
 
 
-def timbrar(db: Session, user: models.User, lugar: str, ahora: datetime) -> models.Biometrico:
+def punch(db: Session, user: models.User, lugar: str, now: datetime) -> models.Attendance:
     """Registra la siguiente marca del día aplicando las reglas del horario activo."""
-    horario = horario_activo(db)
-    if horario is None:
+    schedule = active_schedule(db)
+    if schedule is None:
         raise error(status.HTTP_409_CONFLICT, "No hay un horario activo. Pide al administrador que configure uno.")
 
-    cerrar_olvidados(db, ahora)
-    reg = registro_del_dia(db, user.id, ahora)
-    marca = siguiente_marca(reg, horario, ahora)
-    hora = ahora.time()
+    close_forgotten(db, now)
+    rec = day_record(db, user.id, now)
+    mark = next_mark(rec, schedule, now)
+    time_of_day = now.time()
 
-    if marca is None:
+    if mark is None:
         raise error(status.HTTP_409_CONFLICT, "Ya registraste tu salida de hoy. La jornada está completa.")
 
-    limite = limite_salida(ahora.date(), horario)
-    if marca == "ingreso" and ahora > limite:
-        raise error(422, f"La jornada de hoy ya terminó (se podía marcar hasta las {hhmm(limite)}). "
+    cutoff = clock_out_limit(now.date(), schedule)
+    if mark == "ingreso" and now > cutoff:
+        raise error(422, f"La jornada de hoy ya terminó (se podía marcar hasta las {hhmm(cutoff)}). "
                          "Si necesitas faltar o salir antes, pide un permiso.")
 
-    if marca == "ingreso":
+    if mark == "ingreso":
         # Llegar tarde no bloquea el ingreso: queda marcado como atraso
-        reg = models.Biometrico(
-            user_id=user.id, fecha=ahora.date(), lugar=lugar, ingreso=ahora,
-            atraso=ahora > limite_ingreso(ahora.date(), horario),
+        rec = models.Attendance(
+            user_id=user.id, fecha=now.date(), lugar=lugar, ingreso=now,
+            atraso=now > clock_in_limit(now.date(), schedule),
         )
-        db.add(reg)
+        db.add(rec)
 
-    elif marca == "almuerzo":
-        if hora < horario.almuerzo:
-            raise error(422, f"El almuerzo se puede marcar desde las {hhmm(horario.almuerzo)}.")
-        reg.almuerzo = ahora
+    elif mark == "almuerzo":
+        if time_of_day < schedule.almuerzo:
+            raise error(422, f"El almuerzo se puede marcar desde las {hhmm(schedule.almuerzo)}.")
+        rec.almuerzo = now
 
-    elif marca == "regreso_almuerzo":
+    elif mark == "regreso_almuerzo":
         # El regreso siempre se registra para no dejar al empleado sin poder marcar la salida;
         # si se pasó de la ventana o de los minutos permitidos queda como exceso de almuerzo
-        limite = reg.almuerzo + timedelta(minutes=horario.minutos_almuerzo)
-        reg.exceso_almuerzo = ahora > limite or hora > horario.regreso_almuerzo
-        reg.regreso_almuerzo = ahora
+        cutoff = rec.almuerzo + timedelta(minutes=schedule.minutos_almuerzo)
+        rec.exceso_almuerzo = now > cutoff or time_of_day > schedule.regreso_almuerzo
+        rec.regreso_almuerzo = now
 
-    elif marca == "salida":
-        if hora < horario.salida:
-            raise error(422, f"La salida se puede marcar desde las {hhmm(horario.salida)}.")
-        reg.salida = ahora
+    elif mark == "salida":
+        if time_of_day < schedule.salida:
+            raise error(422, f"La salida se puede marcar desde las {hhmm(schedule.salida)}.")
+        rec.salida = now
 
     db.commit()
-    db.refresh(reg)
-    return reg
+    db.refresh(rec)
+    return rec

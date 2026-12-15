@@ -166,19 +166,25 @@ está en `/docs`.
 
 ```
 backend/
-  sql/schema.sql            tablas y datos iniciales
+  sql/schema.sql            tablas y datos iniciales (nombres de tablas y columnas en español)
   app/models.py             tablas en SQLAlchemy
   app/schemas.py            validación de entrada y salida (Pydantic)
   app/services.py           reglas del biométrico (timbrar, siguiente marca)
-  app/routers/              auth, users, catalogos (áreas y roles), horarios, biometrico
+  app/push.py               Web Push
+  app/routers/              auth, users, catalogs (áreas y roles), schedules, attendance, permissions (+ notificaciones)
   tests/test_api.py         tests con SQLite en memoria
 frontend/src/
-  pages/Timbrar.jsx         pantalla principal
-  pages/Registros.jsx       historial
-  pages/Users.jsx, UserForm.jsx, Horarios.jsx, HorarioForm.jsx
-  pages/Catalogo.jsx        áreas y roles (misma pantalla, distinta configuración)
+  pages/Punch.jsx           pantalla principal (timbrar)
+  pages/Records.jsx         historial
+  pages/Permissions.jsx, PermissionForm.jsx
+  pages/Users.jsx, UserForm.jsx, Schedules.jsx, ScheduleForm.jsx
+  pages/Catalog.jsx         áreas y roles (misma pantalla, distinta configuración)
+  components/NotificationsBell.jsx  campana, alerta y avisos en vivo
   index.css                 diseño
 ```
+
+El código (variables, funciones, archivos) está en inglés; la base de datos, la API y los textos de pantalla
+siguen en español.
 
 ---
 

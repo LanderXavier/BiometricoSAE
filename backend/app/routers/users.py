@@ -17,13 +17,13 @@ def check_unique(db: Session, username: str | None, email: str | None, exclude_i
         raise HTTPException(status.HTTP_409_CONFLICT, "El usuario o el correo ya están registrados")
 
 
-def check_activo(db: Session, model, item_id: int | None, nombre: str):
+def check_active(db: Session, model, item_id: int | None, label: str):
     """El área y el rol deben existir y estar activos para asignarse a un empleado."""
     if item_id is None:
         return
     item = db.get(model, item_id)
     if item is None or not item.is_active:
-        raise HTTPException(422, f"El {nombre} seleccionado no existe o está inactivo")
+        raise HTTPException(422, f"El {label} seleccionado no existe o está inactivo")
 
 
 @router.get("", response_model=list[schemas.UserOut])
@@ -56,8 +56,8 @@ def get_user(user_id: int, db: Session = Depends(get_db), _=Depends(require_admi
 @router.post("", response_model=schemas.UserOut, status_code=status.HTTP_201_CREATED)
 def create_user(data: schemas.UserCreate, db: Session = Depends(get_db), _=Depends(require_admin)):
     check_unique(db, data.username, data.email)
-    check_activo(db, models.Area, data.id_area, "área")
-    check_activo(db, models.Rol, data.id_rol, "rol")
+    check_active(db, models.Area, data.id_area, "área")
+    check_active(db, models.Role, data.id_rol, "rol")
     fields = data.model_dump(exclude={"password"})
     user = models.User(**fields, password_hash=hash_password(data.password))
     db.add(user)
@@ -78,8 +78,8 @@ def update_user(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Empleado no encontrado")
     if data.email:
         check_unique(db, None, data.email, exclude_id=user_id)
-    check_activo(db, models.Area, data.id_area, "área")
-    check_activo(db, models.Rol, data.id_rol, "rol")
+    check_active(db, models.Area, data.id_area, "área")
+    check_active(db, models.Role, data.id_rol, "rol")
     # Evita que el admin se quite a sí mismo el acceso y deje el sistema sin administrador
     if user.id == current.id and (data.is_admin is False or data.is_active is False):
         raise HTTPException(status.HTTP_409_CONFLICT, "No puedes quitarte tu propio acceso de administrador ni desactivarte")

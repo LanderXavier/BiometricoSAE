@@ -19,7 +19,7 @@ class Area(Base):
     responsable: Mapped["User | None"] = relationship(foreign_keys=[responsable_id])
 
 
-class Rol(Base):
+class Role(Base):
     __tablename__ = "roles"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -49,7 +49,7 @@ class User(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
     area: Mapped[Area | None] = relationship(foreign_keys=[id_area])
-    rol: Mapped[Rol | None] = relationship()
+    rol: Mapped[Role | None] = relationship()
 
 
 class RefreshToken(Base):
@@ -64,7 +64,7 @@ class RefreshToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
-class Horario(Base):
+class Schedule(Base):
     __tablename__ = "horarios"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -80,7 +80,7 @@ class Horario(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class Biometrico(Base):
+class Attendance(Base):
     __tablename__ = "biometrico"
     __table_args__ = (UniqueConstraint("user_id", "fecha"),)
 
@@ -100,7 +100,7 @@ class Biometrico(Base):
     user: Mapped[User] = relationship()
 
 
-class Permiso(Base):
+class Permission(Base):
     __tablename__ = "permisos"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -130,7 +130,7 @@ class PushSub(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
-class Notificacion(Base):
+class Notification(Base):
     __tablename__ = "notificaciones"
 
     id: Mapped[int] = mapped_column(primary_key=True)

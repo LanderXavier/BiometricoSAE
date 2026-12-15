@@ -76,10 +76,10 @@ def delete_refresh_cookie(response: Response):
 
 
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> models.User:
-    return usuario_del_token(token, db)
+    return user_from_token(token, db)
 
 
-def usuario_del_token(token: str, db: Session) -> models.User:
+def user_from_token(token: str, db: Session) -> models.User:
     credentials_error = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Sesión inválida o expirada",

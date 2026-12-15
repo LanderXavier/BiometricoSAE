@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import api, { formatHora, getErrorMessage, nombreCompleto } from '../api'
+import api, { formatTime, getErrorMessage, fullName } from '../api'
 import { Empty, ErrorMessage, Loading } from '../components/Status.jsx'
 
-function estado(r) {
-  if (r.salida) return r.salida_automatica ? `Salida automática ${formatHora(r.salida)}` : `Salió ${formatHora(r.salida)}`
+function status(r) {
+  if (r.salida) return r.salida_automatica ? `Salida automática ${formatTime(r.salida)}` : `Salió ${formatTime(r.salida)}`
   if (r.almuerzo && !r.regreso_almuerzo) return 'En almuerzo'
   return 'Trabajando'
 }
 
-export default function Inicio() {
+export default function Dashboard() {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
 
@@ -29,15 +29,15 @@ export default function Inicio() {
   if (error && !data) return <ErrorMessage text={error} onRetry={load} />
   if (!data) return <Loading text="Cargando el resumen del día…" />
 
-  const { registros, sin_ingreso, permisos_pendientes, empleados_activos, horario } = data
-  const trabajando = registros.filter((r) => !r.salida).length
-  const atrasos = registros.filter((r) => r.atraso).length
-  const fecha = new Date(data.ahora).toLocaleDateString('es-EC', { weekday: 'long', day: 'numeric', month: 'long' })
+  const { registros: records, sin_ingreso, permisos_pendientes, empleados_activos, horario: schedule } = data
+  const working = records.filter((r) => !r.salida).length
+  const lateCount = records.filter((r) => r.atraso).length
+  const date = new Date(data.ahora).toLocaleDateString('es-EC', { weekday: 'long', day: 'numeric', month: 'long' })
 
   const stats = [
-    { label: 'Ingresaron hoy', value: registros.length, of: empleados_activos },
-    { label: 'Trabajando ahora', value: trabajando },
-    { label: 'Atrasos', value: atrasos, alert: atrasos > 0 },
+    { label: 'Ingresaron hoy', value: records.length, of: empleados_activos },
+    { label: 'Trabajando ahora', value: working },
+    { label: 'Atrasos', value: lateCount, alert: lateCount > 0 },
     { label: 'Permisos por aprobar', value: permisos_pendientes, alert: permisos_pendientes > 0 },
   ]
 
@@ -46,13 +46,13 @@ export default function Inicio() {
       <div className="page-header">
         <div>
           <h1>Resumen del día</h1>
-          <p className="page-meta"><span className="capitalize">{fecha}</span>
-            {horario && <span>Horario {formatHora(horario.hora_ingreso)} – {formatHora(horario.salida)}</span>}
+          <p className="page-meta"><span className="capitalize">{date}</span>
+            {schedule && <span>Horario {formatTime(schedule.hora_ingreso)} – {formatTime(schedule.salida)}</span>}
           </p>
         </div>
       </div>
 
-      {!horario && (
+      {!schedule && (
         <div className="alert alert-error" role="alert">
           <span>No hay un horario activo: nadie puede timbrar.</span>
           <Link to="/horarios" className="btn btn-small">Configurar horario</Link>
@@ -77,7 +77,7 @@ export default function Inicio() {
 
       <section aria-labelledby="hoy-titulo">
         <h2 id="hoy-titulo">Jornada de hoy</h2>
-        {registros.length === 0 ? (
+        {records.length === 0 ? (
           <Empty><p>Todavía nadie ha marcado su ingreso hoy.</p></Empty>
         ) : (
           <table className="table">
@@ -90,18 +90,18 @@ export default function Inicio() {
               </tr>
             </thead>
             <tbody>
-              {registros.map((r) => (
+              {records.map((r) => (
                 <tr key={r.id}>
                   <td data-label="Empleado" className="cell-head">
-                    <span className="row-title">{nombreCompleto(r.user)}</span>
+                    <span className="row-title">{fullName(r.user)}</span>
                     {r.user.area && <span className="row-sub">{r.user.area.iniciales}</span>}
                   </td>
                   <td data-label="Ingreso">
-                    <span className="cell-hora"><span className="num">{formatHora(r.ingreso)}</span>
+                    <span className="cell-hora"><span className="num">{formatTime(r.ingreso)}</span>
                       {r.atraso && <span className="tag tag-alerta">Atraso</span>}</span>
                   </td>
                   <td data-label="Lugar">{r.lugar === 'oficina' ? 'Oficina' : 'Domicilio'}</td>
-                  <td data-label="Estado">{estado(r)}</td>
+                  <td data-label="Estado">{status(r)}</td>
                 </tr>
               ))}
             </tbody>
@@ -113,7 +113,7 @@ export default function Inicio() {
         <h2 id="faltan-titulo">Sin marcar ingreso ({sin_ingreso.length})</h2>
         {sin_ingreso.length === 0
           ? <p className="muted">Todos los empleados activos ya marcaron.</p>
-          : <ul className="chips">{sin_ingreso.map((u) => <li key={u.id}>{nombreCompleto(u)}</li>)}</ul>}
+          : <ul className="chips">{sin_ingreso.map((u) => <li key={u.id}>{fullName(u)}</li>)}</ul>}
       </section>
     </>
   )

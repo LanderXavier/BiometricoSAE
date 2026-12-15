@@ -3,8 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
-Lugar = Literal["oficina", "domicilio"]
-Marca = Literal["ingreso", "almuerzo", "regreso_almuerzo", "salida"]
+Place = Literal["oficina", "domicilio"]
+Mark = Literal["ingreso", "almuerzo", "regreso_almuerzo", "salida"]
 
 
 class Token(BaseModel):
@@ -20,7 +20,7 @@ class AreaIn(BaseModel):
     responsable_id: int | None = None
 
 
-class Persona(BaseModel):
+class PersonBrief(BaseModel):
     """Nombre corto, sin área, para no anidar área -> responsable -> área sin fin."""
     model_config = ConfigDict(from_attributes=True)
 
@@ -32,16 +32,16 @@ class Persona(BaseModel):
 class AreaOut(AreaIn):
     model_config = ConfigDict(from_attributes=True)
     id: int
-    responsable: Persona | None = None
+    responsable: PersonBrief | None = None
 
 
-class RolIn(BaseModel):
+class RoleIn(BaseModel):
     role_name: str = Field(min_length=3, max_length=120)
     is_active: bool = True
     nivel: Literal["ejecutivo", "jefatura", "operativo"] = "operativo"
 
 
-class RolOut(RolIn):
+class RoleOut(RoleIn):
     model_config = ConfigDict(from_attributes=True)
     id: int
 
@@ -86,13 +86,13 @@ class UserOut(BaseModel):
     id_area: int | None
     id_rol: int | None
     area: AreaOut | None
-    rol: RolOut | None
+    rol: RoleOut | None
     is_admin: bool
     is_active: bool
 
 
 # Horarios
-class HorarioIn(BaseModel):
+class ScheduleIn(BaseModel):
     hora_ingreso: time
     almuerzo: time
     regreso_almuerzo: time
@@ -109,14 +109,14 @@ class HorarioIn(BaseModel):
         return self
 
 
-class HorarioOut(HorarioIn):
+class ScheduleOut(ScheduleIn):
     model_config = ConfigDict(from_attributes=True)
     id: int
 
 
 # Biométrico
-class TimbrarIn(BaseModel):
-    lugar: Lugar = "oficina"
+class PunchIn(BaseModel):
+    lugar: Place = "oficina"
 
 
 class UserBrief(BaseModel):
@@ -128,7 +128,7 @@ class UserBrief(BaseModel):
     area: AreaOut | None
 
 
-class BiometricoOut(BaseModel):
+class AttendanceOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -144,23 +144,23 @@ class BiometricoOut(BaseModel):
     user: UserBrief
 
 
-class Hoy(BaseModel):
+class Today(BaseModel):
     ahora: datetime
-    horario: HorarioOut | None
-    registro: BiometricoOut | None
+    horario: ScheduleOut | None
+    registro: AttendanceOut | None
     # Marca que registrará el próximo timbrado; None si la jornada ya está completa
-    siguiente: Marca | None
+    siguiente: Mark | None
 
 
-class SalidaIn(BaseModel):
+class ClockOutIn(BaseModel):
     salida: time
 
 
 class Dashboard(BaseModel):
     ahora: datetime
-    horario: HorarioOut | None
+    horario: ScheduleOut | None
     empleados_activos: int
-    registros: list[BiometricoOut]
+    registros: list[AttendanceOut]
     sin_ingreso: list[UserBrief]
     permisos_pendientes: int
 
@@ -171,14 +171,14 @@ class PasswordIn(BaseModel):
 
 
 # Permisos y notificaciones
-class PermisoIn(BaseModel):
+class PermissionIn(BaseModel):
     fecha: date
     hora_desde: time | None = None
     hora_hasta: time | None = None
     motivo: str = Field(min_length=3, max_length=300)
 
     @model_validator(mode="after")
-    def check_horas(self):
+    def check_hours(self):
         if (self.hora_desde is None) != (self.hora_hasta is None):
             raise ValueError("Indica las dos horas, o ninguna para pedir el día completo")
         if self.hora_desde and self.hora_desde >= self.hora_hasta:
@@ -186,7 +186,7 @@ class PermisoIn(BaseModel):
         return self
 
 
-class PermisoOut(BaseModel):
+class PermissionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -200,7 +200,7 @@ class PermisoOut(BaseModel):
     revisor: UserBrief | None
 
 
-class RevisarIn(BaseModel):
+class ReviewIn(BaseModel):
     aprobado: bool
 
 
@@ -214,7 +214,7 @@ class PushSubOut(BaseModel):
     endpoint: str
 
 
-class NotificacionOut(BaseModel):
+class NotificationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
