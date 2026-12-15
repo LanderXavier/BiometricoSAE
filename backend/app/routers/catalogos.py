@@ -59,6 +59,8 @@ def check_responsable(db: Session, data: schemas.AreaIn):
     user = db.get(models.User, data.responsable_id)
     if user is None or not user.is_active:
         raise HTTPException(422, "El responsable debe ser un empleado activo")
+    if user.rol is None or user.rol.nivel != "jefatura":
+        raise HTTPException(422, "El responsable debe tener un cargo de jefatura (director de área o responsable de unidad)")
 
 
 areas = catalogo("/api/areas", "Áreas", models.Area, schemas.AreaIn, schemas.AreaOut, ["nombre", "iniciales"], "nombre", "un área",

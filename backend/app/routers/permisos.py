@@ -33,8 +33,8 @@ def describir(p: models.Permiso) -> str:
 @permisos.get("", response_model=list[schemas.PermisoOut])
 def listar(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     query = select(models.Permiso).order_by(models.Permiso.estado != "pendiente", models.Permiso.fecha.desc()).limit(300)
-    # El admin ve todos; el responsable de un área, los suyos y los de su gente; el resto, solo los suyos
-    if not user.is_admin:
+    # El admin y el Director Ejecutivo ven todos; el responsable de un área, los suyos y los de su gente; el resto, solo los suyos
+    if not aprueba_todo(user):
         de_su_area = select(models.User.id).join(models.Area, models.User.id_area == models.Area.id).where(
             models.Area.responsable_id == user.id)
         query = query.where(or_(models.Permiso.user_id == user.id, models.Permiso.user_id.in_(de_su_area)))
@@ -53,16 +53,21 @@ def resolver_avisos(db: Session, permiso_id: int):
     db.execute(update(models.Notificacion).where(models.Notificacion.permiso_id == permiso_id).values(leida=True))
 
 
+def aprueba_todo(user: models.User) -> bool:
+    """Admin del sistema o cargo ejecutivo (Director Ejecutivo): aprueba los permisos de todas las áreas."""
+    return user.is_admin or (user.rol is not None and user.rol.nivel == "ejecutivo")
+
+
 def puede_revisar(user: models.User, permiso: models.Permiso) -> bool:
-    """Aprueban los admins y el responsable del área del que pide; nunca el propio."""
+    """Aprueban los admins, el Director Ejecutivo y el responsable del área del que pide; nunca el propio."""
     area = permiso.user.area
-    return permiso.user_id != user.id and (user.is_admin or (area is not None and area.responsable_id == user.id))
+    return permiso.user_id != user.id and (aprueba_todo(user) or (area is not None and area.responsable_id == user.id))
 
 
 def avisar_aprobadores(db: Session, tareas: BackgroundTasks, user: models.User, mensaje: str, permiso_id: int | None = None):
     responsable = user.area.responsable_id if user.area else None
-    ids = db.scalars(select(models.User.id).where(
-        or_(models.User.is_admin.is_(True), models.User.id == responsable),
+    ids = db.scalars(select(models.User.id).outerjoin(models.Rol, models.User.id_rol == models.Rol.id).where(
+        or_(models.User.is_admin.is_(True), models.Rol.nivel == "ejecutivo", models.User.id == responsable),
         models.User.is_active.is_(True), models.User.id != user.id,
     )).all()
     notificar(db, tareas, ids, f"{user.nombres} {user.apellidos} {mensaje}", permiso_id)
@@ -127,9 +132,9 @@ def eliminar(permiso_id: int, tareas: BackgroundTasks, db: Session = Depends(get
 def revisar(permiso_id: int, data: schemas.RevisarIn, tareas: BackgroundTasks, db: Session = Depends(get_db), admin: models.User = Depends(get_current_user)):
     permiso = buscar(db, permiso_id)
     if permiso.user_id == admin.id:
-        raise services.error(403, "Tu propio permiso lo tiene que aprobar un administrador o el responsable de tu área.")
+        raise services.error(403, "Tu propio permiso lo tiene que aprobar otra persona: un administrador, el Director Ejecutivo o el responsable de tu área.")
     if not puede_revisar(admin, permiso):
-        raise services.error(403, "Solo un administrador o el responsable del área puede aprobar este permiso.")
+        raise services.error(403, "Solo un administrador, el Director Ejecutivo o el responsable del área puede aprobar este permiso.")
     if permiso.estado != "pendiente":
         raise services.error(409, "Ese permiso ya fue revisado.")
     permiso.estado = "aprobado" if data.aprobado else "rechazado"

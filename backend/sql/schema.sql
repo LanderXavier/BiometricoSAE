@@ -103,6 +103,17 @@ ALTER TABLE notificaciones ADD COLUMN IF NOT EXISTS permiso_id INTEGER REFERENCE
 CREATE INDEX IF NOT EXISTS idx_notificaciones_permiso ON notificaciones(permiso_id);
 -- Jefe de cada área: aprueba los permisos de su gente junto con los administradores
 ALTER TABLE areas ADD COLUMN IF NOT EXISTS responsable_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+-- Nivel del cargo en la jerarquía: ejecutivo (aprueba permisos de todos), jefatura (puede ser responsable de un
+-- área), operativo. Los valores iniciales salen del nombre del cargo; después los cambia el admin en Roles.
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'roles' AND column_name = 'nivel') THEN
+        ALTER TABLE roles ADD COLUMN nivel VARCHAR(10) NOT NULL DEFAULT 'operativo'
+            CHECK (nivel IN ('ejecutivo', 'jefatura', 'operativo'));
+        UPDATE roles SET nivel = 'jefatura' WHERE role_name IN ('Director de área', 'Responsable de unidad');
+        UPDATE roles SET nivel = 'ejecutivo' WHERE role_name = 'Director Ejecutivo';
+    END IF;
+END $$;
+ALTER TABLE roles DROP COLUMN IF EXISTS es_jefatura;
 
 -- Navegadores suscritos a Web Push (avisos con la app cerrada). Uno por navegador; se borra al cerrar sesión.
 CREATE TABLE IF NOT EXISTS push_subs (

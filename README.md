@@ -109,8 +109,9 @@ Solo hay **un horario activo**: al activar uno se desactivan los demás.
 **Permisos**: solo para un día posterior o una hora que todavía no llega. Al pedirlo se notifica a los
 administradores y al **responsable del área** del empleado (se elige al crear o editar el área); cualquiera de ellos
 lo aprueba o rechaza, nunca el que lo pidió, y el empleado recibe la respuesta en sus notificaciones. El responsable
-ve en Permisos los de su gente. Jerarquía de cargos: Director Ejecutivo > directores y responsables de área > técnicos
-y gestores; para que el Director Ejecutivo apruebe los permisos de los jefes de área, se le marca como administrador. Un permiso aprobado todavía no cambia las reglas del timbrado (por ejemplo, no quita el atraso).
+ve en Permisos los de su gente. Cada rol tiene un **nivel**: `ejecutivo` (Director Ejecutivo: aprueba los permisos de
+todas las áreas), `jefatura` (directores y responsables de unidad: los únicos que pueden ser responsables de un área) y
+`operativo` (técnicos y gestores). Un permiso aprobado todavía no cambia las reglas del timbrado (por ejemplo, no quita el atraso).
 
 **Base existente**: `schema.sql` solo corre al crear el volumen. Para aplicar estos cambios sin borrar datos:
 `docker compose exec -T db psql -U sae -d biometrico < backend/sql/schema.sql`.

@@ -30,11 +30,20 @@ const CONFIG = {
     creado: 'Rol registrado.',
     inactivo: 'No se asigna a nuevos empleados',
     meta: 'Cargo del empleado',
+    // Solo los cargos de jefatura (nivel medio) pueden quedar como responsables de un área
+    conJefatura: true,
     campos: [
       { name: 'role_name', label: 'Nombre del rol', hint: 'Cargo del empleado, p. ej. Director de área.', valida: (v) => v.trim().length >= 3 || 'Escribe al menos 3 caracteres.' },
     ],
   },
 }
+
+// Jerarquía del SAE, de arriba hacia abajo
+const NIVELES = [
+  ['ejecutivo', 'Ejecutivo', 'Director Ejecutivo: aprueba los permisos de todas las áreas'],
+  ['jefatura', 'Jefatura', 'Director o responsable de unidad: puede estar a cargo de un área'],
+  ['operativo', 'Operativo', 'Técnico, gestor u otro cargo sin gente a cargo'],
+]
 
 function EstadoTag({ activo }) {
   return <span className={`tag ${activo ? 'tag-activo' : 'tag-inactivo'}`}>{activo ? 'Activo' : 'Inactivo'}</span>
@@ -80,6 +89,7 @@ export function CatalogoList({ tipo }) {
             <tr>
               {cfg.campos.map((c) => <th key={c.name} scope="col">{c.label}</th>)}
               {cfg.conResponsable && <th scope="col">Responsable</th>}
+              {cfg.conJefatura && <th scope="col">Nivel</th>}
               <th scope="col">Estado</th>
               <th scope="col"><span className="sr-only">Acciones</span></th>
             </tr>
@@ -93,6 +103,7 @@ export function CatalogoList({ tipo }) {
                 {cfg.conResponsable && (
                   <td data-label="Responsable">{item.responsable ? nombreCompleto(item.responsable) : <span className="muted">Sin responsable</span>}</td>
                 )}
+                {cfg.conJefatura && <td data-label="Nivel">{NIVELES.find(([v]) => v === item.nivel)?.[1]}</td>}
                 <td data-label="Estado"><EstadoTag activo={item.is_active} /></td>
                 <td className="actions">
                   <Link to={`/${tipo}/${item.id}/editar`} state={drawerLink} className="btn btn-small">
@@ -114,7 +125,7 @@ export function CatalogoForm({ tipo }) {
   const isEdit = Boolean(id)
   const navigate = useNavigate()
   const drawer = useDrawer()
-  const vacio = Object.fromEntries([...cfg.campos.map((c) => [c.name, '']), ['is_active', true]])
+  const vacio = Object.fromEntries([...cfg.campos.map((c) => [c.name, '']), ['is_active', true], ['nivel', 'operativo']])
   const [form, setForm] = useState(vacio)
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
@@ -124,7 +135,7 @@ export function CatalogoForm({ tipo }) {
 
   useEffect(() => {
     if (!cfg.conResponsable) return
-    api.get('/users').then((res) => setEmpleados(res.data.filter((u) => u.is_active))).catch(() => {})
+    api.get('/users').then((res) => setEmpleados(res.data.filter((u) => u.is_active && u.rol?.nivel === 'jefatura'))).catch(() => {})
   }, [cfg.conResponsable])
 
   useEffect(() => {
@@ -156,6 +167,7 @@ export function CatalogoForm({ tipo }) {
 
     const data = { is_active: form.is_active }
     if (cfg.conResponsable) data.responsable_id = form.responsable_id ? Number(form.responsable_id) : null
+    if (cfg.conJefatura) data.nivel = form.nivel
     cfg.campos.forEach((c) => { data[c.name] = form[c.name].trim() })
     if (data.iniciales) data.iniciales = data.iniciales.toUpperCase()
 
@@ -201,8 +213,16 @@ export function CatalogoForm({ tipo }) {
                 <option key={u.id} value={u.id}>{nombreCompleto(u)}{u.rol ? ` · ${u.rol.role_name}` : ''}</option>
               ))}
             </select>
-            <p id="responsable-ayuda" className="hint">Director o responsable de la unidad. Aprueba los permisos de su gente, junto con los administradores.</p>
+            <p id="responsable-ayuda" className="hint">
+              {empleados.length === 0 && !form.responsable_id
+                ? 'Nadie tiene todavía un cargo de jefatura. Asigna a un empleado el rol Director de área o Responsable de unidad.'
+                : 'Solo aparecen los empleados con cargo de jefatura. Aprueba los permisos de su gente, junto con los administradores.'}
+            </p>
           </div>
+        )}
+        {cfg.conJefatura && (
+          <Opciones name="nivel" legend="Nivel en la jerarquía" value={form.nivel}
+            onChange={(v) => setForm({ ...form, nivel: v })} opciones={NIVELES} />
         )}
         <Opciones name="is_active" legend="Estado" value={form.is_active}
           onChange={(v) => setForm({ ...form, is_active: v })} opciones={[
