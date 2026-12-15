@@ -119,8 +119,8 @@ export default function Records() {
                 <td data-label="Regreso"><TimeCell value={r.regreso_almuerzo} flag={r.exceso_almuerzo ? 'Exceso' : r.regreso_automatico && 'Automático'} /></td>
                 <td data-label="Salida">
                   <span className="cell-salida">
-                    <TimeCell value={r.salida} flag={r.salida_automatica && 'Automática'} />
-                    {isAdmin && r.salida && <ClockOutEditor registro={r} onSaved={load} />}
+                    <TimeCell value={r.salida} flag={r.actividades_pendientes ? 'Sin actividades' : r.salida_automatica && 'Automática'} />
+                    {isAdmin && r.salida && r.user.id !== user.id && <ClockOutEditor registro={r} onSaved={load} />}
                   </span>
                 </td>
               </tr>

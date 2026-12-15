@@ -174,10 +174,10 @@ export default function UserForm() {
           </Field>
         </div>
 
-        <Options name="is_admin" legend="Tipo de usuario" value={form.is_admin} disabled={isMe}
+        <Options name="is_admin" legend="¿Administra el sistema?" value={form.is_admin} disabled={isMe}
           onChange={(v) => setForm({ ...form, is_admin: v })} opciones={[
-            [false, 'Empleado', 'Timbra y pide permisos'],
-            [true, 'Administrador', 'Además gestiona datos y aprueba permisos'],
+            [false, 'No', 'Timbra y pide permisos'],
+            [true, 'Sí', 'Además gestiona empleados y horarios, y aprueba permisos de todas las áreas'],
           ]} />
         {isEdit && (
           <Options name="is_active" legend="Estado" value={form.is_active} disabled={isMe}

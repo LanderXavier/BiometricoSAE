@@ -34,10 +34,9 @@ def describe(p: models.Permission) -> str:
 def list_all(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     query = select(models.Permission).order_by(models.Permission.estado != "pendiente", models.Permission.fecha.desc()).limit(300)
     # El admin y el Director Ejecutivo ven todos; el responsable de un área, los suyos y los de su gente; el resto, solo los suyos
-    if not approves_all(user):
-        in_their_area = select(models.User.id).join(models.Area, models.User.id_area == models.Area.id).where(
-            models.Area.responsable_id == user.id)
-        query = query.where(or_(models.Permission.user_id == user.id, models.Permission.user_id.in_(in_their_area)))
+    visible = services.visible_user_ids(user)
+    if visible is not None:
+        query = query.where(models.Permission.user_id.in_(visible))
     return db.scalars(query).all()
 
 
@@ -53,15 +52,10 @@ def resolve_notices(db: Session, permission_id: int):
     db.execute(update(models.Notification).where(models.Notification.permiso_id == permission_id).values(leida=True))
 
 
-def approves_all(user: models.User) -> bool:
-    """Admin del sistema o cargo ejecutivo (Director Ejecutivo): aprueba los permisos de todas las áreas."""
-    return user.is_admin or (user.rol is not None and user.rol.nivel == "ejecutivo")
-
-
 def can_review(user: models.User, permission: models.Permission) -> bool:
     """Aprueban los admins, el Director Ejecutivo y el responsable del área del que pide; nunca el propio."""
     area = permission.user.area
-    return permission.user_id != user.id and (approves_all(user) or (area is not None and area.responsable_id == user.id))
+    return permission.user_id != user.id and (services.approves_all(user) or (area is not None and area.responsable_id == user.id))
 
 
 def notify_approvers(db: Session, tasks: BackgroundTasks, user: models.User, message: str, permission_id: int | None = None):

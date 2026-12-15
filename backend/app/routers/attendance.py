@@ -1,12 +1,12 @@
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app import models, schemas, services
 from app.auth import get_current_user, require_admin
-from app.config import ADMIN_USERNAME
+from app.config import ACTIVITIES_SINCE, ADMIN_USERNAME
 from app.database import get_db
 
 router = APIRouter(prefix="/api/biometrico", tags=["Biométrico"])
@@ -19,7 +19,10 @@ def today(db: Session = Depends(get_db), user: models.User = Depends(get_current
     schedule = services.active_schedule(db)
     rec = services.day_record(db, user.id, now)
     next_mark = services.next_mark(rec, schedule, now) if schedule else None
-    return {"ahora": now, "horario": schedule, "registro": rec, "siguiente": next_mark}
+    return {"ahora": now, "horario": schedule, "registro": rec, "siguiente": next_mark,
+            "horas_actividades": services.activity_hours(db, user.id, now.date()),
+            "pendientes": [{"registro": r, "horas_actividades": services.activity_hours(db, user.id, r.fecha)}
+                           for r in services.pending_days(db, user.id)]}
 
 
 @router.post("/timbrar", response_model=schemas.AttendanceOut)
@@ -27,7 +30,7 @@ def punch(data: schemas.PunchIn, db: Session = Depends(get_db), user: models.Use
     # La cuenta admin del sistema no es una persona: no timbra
     if user.username.lower() == ADMIN_USERNAME.lower():
         raise HTTPException(status.HTTP_403_FORBIDDEN, "La cuenta del sistema no timbra")
-    return services.punch(db, user, data.lugar, services.local_now())
+    return services.punch(db, user, data.lugar, services.local_now(), data.actividades)
 
 
 @router.get("", response_model=list[schemas.AttendanceOut])
@@ -56,12 +59,56 @@ def list_all(
     return db.scalars(query.limit(limit)).all()
 
 
-@router.put("/{record_id}/salida", response_model=schemas.AttendanceOut, dependencies=[Depends(require_admin)])
-def fix_clock_out(record_id: int, data: schemas.ClockOutIn, db: Session = Depends(get_db)):
+@router.get("/actividades", response_model=list[schemas.AttendanceOut])
+def activities(
+    desde: date | None = None,
+    hasta: date | None = None,
+    db: Session = Depends(get_db),
+    current: models.User = Depends(get_current_user),
+):
+    """Jornadas cerradas con actividades o pendientes de ellas.
+
+    El admin y el Director Ejecutivo ven todas; el responsable, las de su área; el resto, las suyas.
+    """
+    services.close_forgotten(db, services.local_now())
+    query = (select(models.Attendance).join(models.User).where(
+                models.Attendance.salida.is_not(None),
+                or_(models.Attendance.actividades.any(), models.Attendance.fecha >= ACTIVITIES_SINCE))
+             .order_by(models.Attendance.fecha.desc(), models.User.apellidos))
+    visible = services.visible_user_ids(current)
+    if visible is not None:
+        query = query.where(models.Attendance.user_id.in_(visible))
+    if desde:
+        query = query.where(models.Attendance.fecha >= desde)
+    if hasta:
+        query = query.where(models.Attendance.fecha <= hasta)
+    return db.scalars(query.limit(1000)).all()
+
+
+@router.post("/{record_id}/actividades", response_model=schemas.AttendanceOut)
+def add_activities(record_id: int, data: schemas.ActivitiesIn, db: Session = Depends(get_db),
+                   user: models.User = Depends(get_current_user)):
+    """Completa las actividades de una jornada que se cerró sin ellas (por ejemplo, salida automática)."""
+    rec = db.get(models.Attendance, record_id)
+    if rec is None or rec.user_id != user.id:
+        raise services.error(404, "No se encontró esa jornada")
+    if not rec.actividades_pendientes:
+        raise services.error(409, "Esa jornada no tiene actividades pendientes.")
+    services.save_activities(db, rec, data.actividades)
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+@router.put("/{record_id}/salida", response_model=schemas.AttendanceOut)
+def fix_clock_out(record_id: int, data: schemas.ClockOutIn, db: Session = Depends(get_db),
+                  current: models.User = Depends(require_admin)):
     """El administrador corrige la hora de salida (por ejemplo, una salida automática equivocada)."""
     rec = db.get(models.Attendance, record_id)
     if rec is None:
         raise services.error(404, "No se encontró ese registro")
+    if rec.user_id == current.id:
+        raise services.error(403, "No puedes corregir tus propias marcaciones. Pídeselo a otro administrador.")
     salida = datetime.combine(rec.fecha, data.salida)
     if salida <= rec.ingreso:
         raise services.error(422, f"La salida debe ser después del ingreso ({services.hhmm(rec.ingreso)}).")

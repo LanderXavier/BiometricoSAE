@@ -124,6 +124,9 @@ function DeviceAlerts() {
   )
 }
 
+// Los avisos de actividades pendientes llevan a Timbrar, donde se completan; el resto, a Permisos
+const linkFor = (n) => (n.biometrico_id ? '/timbrar' : '/permisos')
+
 export default function NotificationsBell() {
   const [items, setItems] = useState([])
   const [open, setOpen] = useState(false)
@@ -144,7 +147,7 @@ export default function NotificationsBell() {
       if (seen.current?.has(n.id)) return
       seen.current?.add(n.id)
       setItems((prev) => [n, ...prev].slice(0, 30))
-      setNotice(n.mensaje)
+      setNotice(n)
       playChime()
     },
   )
@@ -198,8 +201,8 @@ export default function NotificationsBell() {
       {notice && !open && (
         <div className="notis-alerta" role="alert">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
-          <p>{notice}</p>
-          <Link to="/permisos" className="btn btn-small" onClick={dismissNotice}>Ver</Link>
+          <p>{notice.mensaje}</p>
+          <Link to={linkFor(notice)} className="btn btn-small" onClick={dismissNotice}>Ver</Link>
           <button type="button" className="notis-alerta-cerrar" onClick={dismissNotice} aria-label="Cerrar alerta">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" /></svg>
           </button>
@@ -217,7 +220,7 @@ export default function NotificationsBell() {
             <ul>
               {items.map((n) => (
                 <li key={n.id} className={n.leida ? undefined : 'notis-nueva'}>
-                  <Link to="/permisos" onClick={() => setOpen(false)}>
+                  <Link to={linkFor(n)} onClick={() => setOpen(false)}>
                     {n.mensaje}
                     <span className="notis-fecha">{formatDate(n.created_at)} {formatTime(n.created_at)}</span>
                   </Link>

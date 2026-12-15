@@ -118,6 +118,12 @@ todas las áreas), `jefatura` (directores y responsables de unidad: los únicos 
 se mueve; solo se actualiza si cambia el nombre. Al ingresar no importan las mayúsculas. La cuenta `admin` del sistema conserva
 su usuario.
 
+**Actividades**: al marcar la salida cada empleado registra lo que hizo (mínimo una actividad; entre todas, hasta 8 h
+menos las horas de permiso aprobado de ese día). Si la salida se marcó sola, la jornada queda **pendiente**: le llega
+un aviso y en Timbrar le aparece el formulario para completarla. No necesitan aprobación. En **Actividades** el admin
+y el Director Ejecutivo ven las de todos, el responsable las de su área y el resto las suyas. Un administrador no puede
+corregir sus propias marcaciones, y la cuenta `admin` del sistema no timbra.
+
 **Eliminar**: empleados, horarios, áreas y roles se eliminan desde su formulario de edición, solo si no tienen datos
 ligados (un área o rol sin empleados, un horario que no es el activo, un empleado sin marcaciones). Si los tienen, se
 desactivan para conservar el historial. Un permiso aprobado todavía no cambia las reglas del timbrado (por ejemplo, no quita el atraso).

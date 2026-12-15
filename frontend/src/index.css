@@ -547,3 +547,18 @@ input::placeholder { color: #6b7570; }
   .cuenta-menu { width: min(260px, calc(100vw - 1.5rem)); }
 }
 @media (prefers-reduced-motion: reduce) { .cuenta-menu, .cuenta-flecha { animation: none; transition: none; } }
+
+/* Actividades del día (al marcar la salida y pendientes) */
+.actividades-form { text-align: left; width: 100%; max-width: 36rem; margin: 0 auto; }
+.actividades-form fieldset { border: 0; padding: 0; margin: 0 0 1rem; }
+.actividades-form legend { font-weight: 600; margin-bottom: 0.75rem; }
+.actividad-fila { display: grid; grid-template-columns: 1fr 6rem auto; gap: 0.75rem; align-items: end; }
+.actividad-fila .field { margin-bottom: 0.75rem; }
+.actividad-quitar { margin-bottom: 0.75rem; }
+.pendiente-panel { border-left: 4px solid var(--accent); margin-bottom: 1.5rem; }
+.pendiente-panel h2 { margin-top: 0; }
+.actividades-lista { margin: 0; padding-left: 1.1rem; }
+@media (max-width: 560px) {
+  .actividad-fila { grid-template-columns: 1fr 5rem; }
+  .actividad-quitar { grid-column: 1 / -1; justify-self: start; }
+}

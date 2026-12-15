@@ -70,6 +70,7 @@ export default function Layout() {
             {user.is_admin && <NavLink to="/inicio">Inicio</NavLink>}
             {user.username !== 'admin' && <NavLink to="/timbrar">Timbrar</NavLink>}
             <NavLink to="/registros">{user.is_admin ? 'Registros' : 'Mis registros'}</NavLink>
+            <NavLink to="/actividades">Actividades</NavLink>
             <NavLink to="/permisos">Permisos</NavLink>
             {user.is_admin && (
               <>
