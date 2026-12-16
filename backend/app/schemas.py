@@ -145,7 +145,7 @@ class AttendanceOut(BaseModel):
     id: int
     fecha: date
     lugar: str
-    ingreso: datetime
+    ingreso: datetime | None
     almuerzo: datetime | None
     regreso_almuerzo: datetime | None
     salida: datetime | None
@@ -156,6 +156,9 @@ class AttendanceOut(BaseModel):
     user: UserBrief
     actividades: list[ActivityOut] = []
     actividades_pendientes: bool = False
+    sin_timbrar: bool = False
+    estado: str | None = None
+    revisor: UserBrief | None = None
 
 
 class PendingDay(BaseModel):
@@ -165,6 +168,15 @@ class PendingDay(BaseModel):
 
 class ActivitiesIn(BaseModel):
     actividades: list[ActivityIn]
+
+
+class MissedDayIn(ActivitiesIn):
+    fecha: date
+    lugar: Place = "domicilio"
+
+
+class ReviewIn(BaseModel):
+    aprobado: bool
 
 
 class Today(BaseModel):
@@ -225,10 +237,8 @@ class PermissionOut(BaseModel):
     created_at: datetime
     user: UserBrief
     revisor: UserBrief | None
-
-
-class ReviewIn(BaseModel):
-    aprobado: bool
+    documento_nombre: str | None
+    firmado_nombre: str | None
 
 
 class PushSubIn(BaseModel):

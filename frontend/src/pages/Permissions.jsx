@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import api, { formatDate, formatTime, getErrorMessage, fullName } from '../api'
+import api, { downloadFile, formatDate, formatTime, getErrorMessage, fullName } from '../api'
 import { useAuth } from '../auth.jsx'
 import { useDrawerLink } from '../components/Drawer.jsx'
+import FilePicker from '../components/FilePicker.jsx'
 import { Empty, ErrorMessage, Loading } from '../components/Status.jsx'
 
 const STATUSES = { pendiente: ['Pendiente', 'tag-alerta'], aprobado: ['Aprobado', 'tag-activo'], rechazado: ['Rechazado', 'tag-inactivo'] }
@@ -25,6 +26,25 @@ export default function Permissions() {
   const approvesAll = user.is_admin || user.rol?.nivel === 'ejecutivo'
   const canApprove = (p) => p.user.id !== user.id && (approvesAll || p.user.area?.responsable?.id === user.id)
   const [reviewing, setReviewing] = useState(null)
+  // Permiso que se está aprobando: se abre un recuadro para adjuntar el PDF firmado
+  const [approving, setApproving] = useState(null)
+  const [signedFile, setSignedFile] = useState(null)
+  const [approveError, setApproveError] = useState('')
+
+  function openApprove(p) {
+    setApproving(approving === p.id ? null : p.id)
+    setSignedFile(null)
+    setApproveError('')
+  }
+
+  async function confirmApprove(e, p) {
+    e.preventDefault()
+    if (!signedFile) return setApproveError('Adjunta el PDF del permiso firmado por ti.')
+    if (!/\.pdf$/i.test(signedFile.name) && signedFile.type !== 'application/pdf') return setApproveError('El archivo debe ser un PDF.')
+    if (signedFile.size > 10 * 1024 * 1024) return setApproveError('El PDF pesa más de 10 MB.')
+    setApproveError('')
+    if (await review(p, true, signedFile, setApproveError)) setApproving(null)
+  }
 
   function load() {
     return api.get('/permisos')
@@ -35,13 +55,19 @@ export default function Permissions() {
 
   useEffect(() => { load() }, [])
 
-  async function review(p, aprobado) {
+  // Aprobar va con el PDF firmado por quien aprueba; rechazar, sin archivo
+  async function review(p, aprobado, file, onError = setError) {
+    const data = new FormData()
+    data.append('aprobado', aprobado)
+    if (file) data.append('archivo', file)
     setReviewing(p.id)
     try {
-      await api.put(`/permisos/${p.id}/revisar`, { aprobado })
+      await api.put(`/permisos/${p.id}/revisar`, data)
       await load()
+      return true
     } catch (err) {
-      setError(getErrorMessage(err))
+      onError(getErrorMessage(err))
+      return false
     } finally {
       setReviewing(null)
     }
@@ -104,6 +130,18 @@ export default function Permissions() {
                       )}
                       <p className="permiso-cuando">{when(p)}</p>
                       <p className="permiso-motivo">{p.motivo}</p>
+                      <div className="permiso-pdfs">
+                        {p.documento_nombre && (
+                          <button type="button" className="link-btn" onClick={() => downloadFile(`/permisos/${p.id}/documento`, p.documento_nombre).catch((err) => setError(getErrorMessage(err)))}>
+                            PDF solicitud
+                          </button>
+                        )}
+                        {p.firmado_nombre && (
+                          <button type="button" className="link-btn" onClick={() => downloadFile(`/permisos/${p.id}/firmado`, p.firmado_nombre).catch((err) => setError(getErrorMessage(err)))}>
+                            PDF firmado
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="permiso-estado">
                       <span className={`tag ${tag}`}>{status}</span>
@@ -119,7 +157,8 @@ export default function Permissions() {
                         )}
                         {canReview && (
                           <>
-                          <button type="button" className="btn btn-small btn-primary" disabled={reviewing === p.id} onClick={() => review(p, true)}>
+                          <button type="button" className="btn btn-small btn-primary" disabled={reviewing === p.id}
+                            aria-expanded={approving === p.id} aria-controls={`aprobar-${p.id}`} onClick={() => openApprove(p)}>
                             Aprobar<span className="sr-only"> permiso de {fullName(p.user)}</span>
                           </button>
                           <button type="button" className="btn btn-small" disabled={reviewing === p.id} onClick={() => review(p, false)}>
@@ -129,6 +168,20 @@ export default function Permissions() {
                         )}
                       </div>
                     </div>
+                    {approving === p.id && (
+                      <form id={`aprobar-${p.id}`} className="permiso-aprobar" onSubmit={(e) => confirmApprove(e, p)} noValidate>
+                        <FilePicker id={`firmado-${p.id}`} label="PDF del permiso firmado por ti" required autoFocus file={signedFile}
+                          hint="Descarga el PDF de la solicitud, fírmalo y súbelo aquí. Hasta 10 MB."
+                          onChange={(f) => { setSignedFile(f); setApproveError('') }} />
+                        {approveError && <ErrorMessage text={approveError} />}
+                        <div className="permiso-acciones">
+                          <button type="submit" className="btn btn-small btn-primary" disabled={reviewing === p.id}>
+                            {reviewing === p.id ? 'Aprobando…' : 'Confirmar aprobación'}
+                          </button>
+                          <button type="button" className="btn btn-small" onClick={() => setApproving(null)}>Cancelar</button>
+                        </div>
+                      </form>
+                    )}
                   </li>
                 )
               })}

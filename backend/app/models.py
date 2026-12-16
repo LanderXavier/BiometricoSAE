@@ -1,6 +1,6 @@
 from datetime import date, datetime, time
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Time, UniqueConstraint, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String, Time, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.config import ACTIVITIES_SINCE
@@ -89,7 +89,8 @@ class Attendance(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     fecha: Mapped[date] = mapped_column(Date)
     lugar: Mapped[str] = mapped_column(String(10))
-    ingreso: Mapped[datetime] = mapped_column(DateTime)
+    # Vacío en un día sin timbrar
+    ingreso: Mapped[datetime | None] = mapped_column(DateTime)
     almuerzo: Mapped[datetime | None] = mapped_column(DateTime)
     regreso_almuerzo: Mapped[datetime | None] = mapped_column(DateTime)
     salida: Mapped[datetime | None] = mapped_column(DateTime)
@@ -98,8 +99,14 @@ class Attendance(Base):
     # El sistema cerró la jornada porque el empleado no marcó la salida a tiempo
     salida_automatica: Mapped[bool] = mapped_column(Boolean, default=False)
     regreso_automatico: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Día que no se pudo timbrar (accidente, enfermedad…): el empleado lo registra después con sus
+    # actividades y lo aprueba su jefe o un admin, como un permiso
+    sin_timbrar: Mapped[bool] = mapped_column(Boolean, default=False)
+    estado: Mapped[str | None] = mapped_column(String(12))  # por_aprobar, aprobado, rechazado (solo sin timbrar)
+    revisado_por: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
-    user: Mapped[User] = relationship()
+    user: Mapped[User] = relationship(foreign_keys=[user_id])
+    revisor: Mapped[User | None] = relationship(foreign_keys=[revisado_por])
     actividades: Mapped[list["Activity"]] = relationship(cascade="all, delete-orphan", order_by="Activity.id")
 
     @property
@@ -131,6 +138,12 @@ class Permission(Base):
     estado: Mapped[str] = mapped_column(String(10), default="pendiente")  # pendiente, aprobado, rechazado
     revisado_por: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    # Formato en PDF que adjunta el que pide, y el mismo firmado por quien lo aprueba.
+    # deferred: la lista de permisos no carga los archivos, solo sus nombres
+    documento: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    documento_nombre: Mapped[str | None] = mapped_column(String(200))
+    firmado: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    firmado_nombre: Mapped[str | None] = mapped_column(String(200))
 
     user: Mapped[User] = relationship(foreign_keys=[user_id])
     revisor: Mapped[User | None] = relationship(foreign_keys=[revisado_por])

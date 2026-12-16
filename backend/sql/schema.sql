@@ -82,7 +82,6 @@ CREATE TABLE IF NOT EXISTS actividades (
     horas         NUMERIC(4,2) NOT NULL CHECK (horas > 0 AND horas <= 8)
 );
 CREATE INDEX IF NOT EXISTS idx_actividades_biometrico ON actividades(biometrico_id);
-ALTER TABLE notificaciones ADD COLUMN IF NOT EXISTS biometrico_id INTEGER REFERENCES biometrico(id) ON DELETE CASCADE;
 -- aviso_estado y aviso_nota (horas extra) ya no se usan; se dejan en bases viejas para no borrar datos
 ALTER TABLE horarios ADD COLUMN IF NOT EXISTS minutos_tolerancia INTEGER NOT NULL DEFAULT 5 CHECK (minutos_tolerancia >= 0);
 ALTER TABLE horarios ADD COLUMN IF NOT EXISTS minutos_cierre INTEGER NOT NULL DEFAULT 5 CHECK (minutos_cierre >= 0);
@@ -112,6 +111,8 @@ CREATE INDEX IF NOT EXISTS idx_notificaciones_user ON notificaciones(user_id, le
 -- Aviso ligado a su permiso: al atenderlo, deja de salir como nuevo para todos los admins
 ALTER TABLE notificaciones ADD COLUMN IF NOT EXISTS permiso_id INTEGER REFERENCES permisos(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS idx_notificaciones_permiso ON notificaciones(permiso_id);
+-- Aviso de actividades pendientes de una jornada
+ALTER TABLE notificaciones ADD COLUMN IF NOT EXISTS biometrico_id INTEGER REFERENCES biometrico(id) ON DELETE CASCADE;
 -- Jefe de cada área: aprueba los permisos de su gente junto con los administradores
 ALTER TABLE areas ADD COLUMN IF NOT EXISTS responsable_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
 -- Nivel del cargo en la jerarquía: ejecutivo (aprueba permisos de todos), jefatura (puede ser responsable de un
@@ -125,6 +126,17 @@ DO $$ BEGIN
     END IF;
 END $$;
 ALTER TABLE roles DROP COLUMN IF EXISTS es_jefatura;
+-- Día sin timbrar: el empleado lo registra después y lo aprueba su jefe o un admin
+ALTER TABLE biometrico ALTER COLUMN ingreso DROP NOT NULL;
+ALTER TABLE biometrico ADD COLUMN IF NOT EXISTS sin_timbrar BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE biometrico ADD COLUMN IF NOT EXISTS estado VARCHAR(12) CHECK (estado IN ('por_aprobar', 'aprobado', 'rechazado'));
+ALTER TABLE biometrico ALTER COLUMN estado TYPE VARCHAR(12);
+ALTER TABLE biometrico ADD COLUMN IF NOT EXISTS revisado_por INTEGER REFERENCES users(id);
+-- PDF del permiso: el formato que adjunta el que pide y el firmado por quien lo aprueba
+ALTER TABLE permisos ADD COLUMN IF NOT EXISTS documento BYTEA;
+ALTER TABLE permisos ADD COLUMN IF NOT EXISTS documento_nombre VARCHAR(200);
+ALTER TABLE permisos ADD COLUMN IF NOT EXISTS firmado BYTEA;
+ALTER TABLE permisos ADD COLUMN IF NOT EXISTS firmado_nombre VARCHAR(200);
 
 -- Navegadores suscritos a Web Push (avisos con la app cerrada). Uno por navegador; se borra al cerrar sesión.
 CREATE TABLE IF NOT EXISTS push_subs (

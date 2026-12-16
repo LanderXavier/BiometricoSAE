@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import api, { formatDate, formatTime, getErrorMessage, fullName } from '../api'
+import api, { MISSED_DAY, formatDate, formatTime, getErrorMessage, fullName } from '../api'
 import { useAuth } from '../auth.jsx'
 import ClockOutEditor from '../components/ClockOutEditor.jsx'
+import RowToggle from '../components/RowToggle.jsx'
 import { Empty, ErrorMessage, Loading } from '../components/Status.jsx'
 
 // Fecha local en formato YYYY-MM-DD para los <input type="date">
@@ -28,6 +29,9 @@ export default function Records() {
   const [areas, setAreas] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  // Filas desplegadas en el celular
+  const [open, setOpen] = useState({})
+  const toggle = (id) => setOpen((o) => ({ ...o, [id]: !o[id] }))
 
   useEffect(() => {
     if (!isAdmin) return
@@ -105,8 +109,22 @@ export default function Records() {
           </thead>
           <tbody>
             {records.map((r) => (
-              <tr key={r.id}>
-                <td data-label="Fecha" className="num cell-head">{formatDate(r.fecha)}</td>
+              <tr key={r.id} className={open[r.id] ? 'abierta' : undefined}>
+                <td data-label="Fecha" className="num cell-head">
+                  <RowToggle open={!!open[r.id]} onToggle={() => toggle(r.id)} fecha={formatDate(r.fecha)}>
+                    {isAdmin && <span className="fila-quien">{fullName(r.user)}</span>}
+                    {r.sin_timbrar ? (
+                      <span className={`tag ${MISSED_DAY[r.estado][1]}`}>Sin timbrar · {MISSED_DAY[r.estado][0]}</span>
+                    ) : (
+                      <>
+                        <span className="num">{formatTime(r.ingreso)} → {r.salida ? formatTime(r.salida) : 'sin salida'}</span>
+                        {(r.atraso || r.actividades_pendientes) && (
+                          <span className="tag tag-alerta">{r.actividades_pendientes ? 'Sin actividades' : 'Atraso'}</span>
+                        )}
+                      </>
+                    )}
+                  </RowToggle>
+                </td>
                 {isAdmin && (
                   <td data-label="Empleado">
                     <span className="row-title">{fullName(r.user)}</span>
@@ -116,7 +134,7 @@ export default function Records() {
                 <td data-label="Lugar">{r.lugar === 'oficina' ? 'Oficina' : 'Domicilio'}</td>
                 <td data-label="Ingreso"><TimeCell value={r.ingreso} flag={r.atraso && 'Atraso'} /></td>
                 <td data-label="Almuerzo"><TimeCell value={r.almuerzo} /></td>
-                <td data-label="Regreso"><TimeCell value={r.regreso_almuerzo} flag={r.exceso_almuerzo ? 'Exceso' : r.regreso_automatico && 'Automático'} /></td>
+                <td data-label="Regreso"><TimeCell value={r.regreso_almuerzo} flag={r.regreso_automatico && 'Automático'} /></td>
                 <td data-label="Salida">
                   <span className="cell-salida">
                     <TimeCell value={r.salida} flag={r.actividades_pendientes ? 'Sin actividades' : r.salida_automatica && 'Automática'} />

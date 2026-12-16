@@ -13,7 +13,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app import models
-from app.config import ACTIVITIES_SINCE, ADMIN_USERNAME, TIMEZONE
+from app.config import ACTIVITIES_SINCE, ADMIN_USERNAME, HORA_PRUEBA, TIMEZONE
 
 
 def username_for(db: Session, user: models.User) -> str:
@@ -78,6 +78,18 @@ def activity_hours(db: Session, user_id: int, fecha) -> float:
     return max(0.0, WORKDAY_HOURS - off)
 
 
+def missed_days(db: Session, user: models.User, today, limit_days: int) -> list:
+    """Días hábiles sin ningún registro, para sugerir registrarlos como "sin timbrar".
+
+    Desde el más reciente de: hace limit_days, ACTIVITIES_SINCE o el día que se creó el usuario. Sin los de permiso de día completo.
+    """
+    start = max(today - timedelta(days=limit_days), ACTIVITIES_SINCE, user.created_at.date())
+    taken = set(db.scalars(select(models.Attendance.fecha).where(
+        models.Attendance.user_id == user.id, models.Attendance.fecha >= start)).all())
+    days = (start + timedelta(days=n) for n in range((today - start).days))
+    return [d for d in days if d.weekday() < 5 and d not in taken and activity_hours(db, user.id, d) > 0]
+
+
 def save_activities(db: Session, rec: models.Attendance, activities) -> None:
     """Mínimo una actividad y, entre todas, no más que la jornada menos las horas de permiso de ese día."""
     available = activity_hours(db, rec.user_id, rec.fecha)
@@ -101,7 +113,11 @@ def pending_days(db: Session, user_id: int) -> list[models.Attendance]:
 
 def local_now() -> datetime:
     # Hora local sin zona: así se guarda y así se compara con el horario
-    return datetime.now(ZoneInfo(TIMEZONE)).replace(tzinfo=None, microsecond=0)
+    now = datetime.now(ZoneInfo(TIMEZONE)).replace(tzinfo=None, microsecond=0)
+    if HORA_PRUEBA:
+        hour, minute = map(int, HORA_PRUEBA.split(":"))
+        now = now.replace(hour=hour, minute=minute, second=0)
+    return now
 
 
 def error(code: int, detail: str) -> HTTPException:
@@ -147,7 +163,8 @@ def close_forgotten(db: Session, now: datetime):
     if schedule is None:
         return
     open_records = db.scalars(select(models.Attendance).where(
-        models.Attendance.salida.is_(None), models.Attendance.fecha <= now.date()
+        models.Attendance.salida.is_(None), models.Attendance.fecha <= now.date(),
+        models.Attendance.sin_timbrar.is_(False),
     )).all()
     # Regreso olvidado: se pone el tiempo de almuerzo permitido (sin pasarse de la ventana), sin exceso
     returns = [rec for rec in open_records
@@ -216,10 +233,7 @@ def punch(db: Session, user: models.User, lugar: str, now: datetime, activities=
         rec.almuerzo = now
 
     elif mark == "regreso_almuerzo":
-        # El regreso siempre se registra para no dejar al empleado sin poder marcar la salida;
-        # si se pasó de la ventana o de los minutos permitidos queda como exceso de almuerzo
-        cutoff = rec.almuerzo + timedelta(minutes=schedule.minutos_almuerzo)
-        rec.exceso_almuerzo = now > cutoff or time_of_day > schedule.regreso_almuerzo
+        # No se marca exceso de almuerzo (decisión del 2026-12-16); la columna queda para bases viejas
         rec.regreso_almuerzo = now
 
     elif mark == "salida":

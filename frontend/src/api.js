@@ -105,3 +105,21 @@ export function fullName(u) {
 }
 
 export default api
+
+// Estado de un día sin timbrar (lo aprueba el jefe o un admin): texto y clase de la etiqueta
+export const MISSED_DAY = {
+  por_aprobar: ['Por aprobar', 'tag-alerta'],
+  aprobado: ['Aprobado', 'tag-activo'],
+  rechazado: ['Rechazado', 'tag-inactivo'],
+}
+
+// Descarga un archivo protegido (el enlace directo no lleva el token de acceso)
+export async function downloadFile(url, name) {
+  const res = await api.get(url, { responseType: 'blob' })
+  const href = URL.createObjectURL(res.data)
+  const a = document.createElement('a')
+  a.href = href
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(href), 10000)
+}

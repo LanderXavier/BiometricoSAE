@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import api, { formatTime, getErrorMessage, fullName } from '../api'
+import api, { downloadFile, formatTime, getErrorMessage, fullName } from '../api'
 import { useAuth } from '../auth.jsx'
 import { CancelButton, FormHeader, useDrawer } from '../components/Drawer.jsx'
 import DeleteZone from '../components/DeleteZone.jsx'
+import FilePicker from '../components/FilePicker.jsx'
 import Options from '../components/Options.jsx'
 import { ErrorMessage, Loading } from '../components/Status.jsx'
 
@@ -30,6 +31,7 @@ export default function PermissionForm() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(isEdit)
   const [saving, setSaving] = useState(false)
+  const [file, setFile] = useState(null)
   const byHours = form.tipo === 'horas'
 
   useEffect(() => {
@@ -62,12 +64,16 @@ export default function PermissionForm() {
     if (byHours && (!form.hora_desde || !form.hora_hasta)) return setError('Indica desde y hasta qué hora.')
     if (byHours && form.hora_desde >= form.hora_hasta) return setError('La hora de fin debe ser después de la de inicio.')
     if (form.motivo.trim().length < 3) return setError('Cuéntanos el motivo del permiso.')
-    const data = {
-      fecha: form.fecha,
-      hora_desde: byHours ? form.hora_desde : null,
-      hora_hasta: byHours ? form.hora_hasta : null,
-      motivo: form.motivo,
+    if (!isEdit && !file) return setError('Adjunta el formato del permiso en PDF.')
+    // Va como formulario con archivo: sin horas es el día completo
+    const data = new FormData()
+    data.append('fecha', form.fecha)
+    if (byHours) {
+      data.append('hora_desde', form.hora_desde)
+      data.append('hora_hasta', form.hora_hasta)
     }
+    data.append('motivo', form.motivo)
+    if (file) data.append('archivo', file)
     setSaving(true)
     setError('')
     try {
@@ -136,7 +142,27 @@ export default function PermissionForm() {
               placeholder="Ej.: cita médica en el IESS" aria-describedby="motivo-ayuda" />
             <p id="motivo-ayuda" className="hint num">{form.motivo.length}/300</p>
           </div>
+
+          {editable && (
+            <FilePicker id="archivo" label={isEdit ? 'Cambiar el formato (PDF)' : 'Formato del permiso (PDF)'} required={!isEdit} file={file} onChange={setFile}
+              hint={isEdit ? 'Déjalo vacío para mantener el PDF que ya subiste.' : 'Hasta 10 MB. Quien lo apruebe lo devuelve firmado.'} />
+          )}
         </fieldset>
+
+        {permission && (permission.documento_nombre || permission.firmado_nombre) && (
+          <div className="permiso-pdfs">
+            {permission.documento_nombre && (
+              <button type="button" className="btn btn-small" onClick={() => downloadFile(`/permisos/${id}/documento`, permission.documento_nombre).catch((err) => setError(getErrorMessage(err)))}>
+                PDF de la solicitud
+              </button>
+            )}
+            {permission.firmado_nombre && (
+              <button type="button" className="btn btn-small" onClick={() => downloadFile(`/permisos/${id}/firmado`, permission.firmado_nombre).catch((err) => setError(getErrorMessage(err)))}>
+                PDF firmado
+              </button>
+            )}
+          </div>
+        )}
 
         {canDelete && <DeleteZone label="Eliminar permiso" question="¿Eliminar este permiso?" onDelete={remove} disabled={saving} />}
 
