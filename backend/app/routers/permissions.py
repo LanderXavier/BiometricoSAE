@@ -1,7 +1,8 @@
 import asyncio
 import json
+from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
@@ -15,10 +16,11 @@ permissions = APIRouter(prefix="/api/permisos", tags=["Permisos"])
 notifications = APIRouter(prefix="/api/notificaciones", tags=["Notificaciones"])
 
 
-def notify(db: Session, tasks: BackgroundTasks, user_ids, message: str, permission_id: int | None = None):
+def notify(db: Session, tasks: BackgroundTasks, user_ids, message: str, permission_id: int | None = None, attendance_id: int | None = None):
     # Hora local, como las marcaciones (el now() de la base puede estar en UTC)
     now = services.local_now()
-    db.add_all(models.Notification(user_id=uid, mensaje=message, created_at=now, permiso_id=permission_id) for uid in user_ids)
+    db.add_all(models.Notification(user_id=uid, mensaje=message, created_at=now, permiso_id=permission_id,
+                                   biometrico_id=attendance_id) for uid in user_ids)
     # El push sale después de responder; si el endpoint falla antes del commit, no se envía
     tasks.add_task(push.send, list(user_ids), message)
 
@@ -52,19 +54,34 @@ def resolve_notices(db: Session, permission_id: int):
     db.execute(update(models.Notification).where(models.Notification.permiso_id == permission_id).values(leida=True))
 
 
-def can_review(user: models.User, permission: models.Permission) -> bool:
-    """Aprueban los admins, el Director Ejecutivo y el responsable del área del que pide; nunca el propio."""
+def can_review(user: models.User, permission: models.Permission | models.Attendance) -> bool:
+    """Aprueban los admins, el Director Ejecutivo y el responsable del área del que pide; nunca el propio.
+    Sirve igual para un día sin timbrar."""
     area = permission.user.area
     return permission.user_id != user.id and (services.approves_all(user) or (area is not None and area.responsable_id == user.id))
 
 
-def notify_approvers(db: Session, tasks: BackgroundTasks, user: models.User, message: str, permission_id: int | None = None):
+def notify_approvers(db: Session, tasks: BackgroundTasks, user: models.User, message: str, permission_id: int | None = None,
+                     attendance_id: int | None = None):
     responsable = user.area.responsable_id if user.area else None
     ids = db.scalars(select(models.User.id).outerjoin(models.Role, models.User.id_rol == models.Role.id).where(
         or_(models.User.is_admin.is_(True), models.Role.nivel == "ejecutivo", models.User.id == responsable),
         models.User.is_active.is_(True), models.User.id != user.id,
     )).all()
-    notify(db, tasks, ids, f"{user.nombres} {user.apellidos} {message}", permission_id)
+    notify(db, tasks, ids, f"{user.nombres} {user.apellidos} {message}", permission_id, attendance_id)
+
+
+MAX_PDF = 10 * 1024 * 1024
+
+
+def read_pdf(file: UploadFile) -> tuple[bytes, str]:
+    """Solo PDF y hasta 10 MB. shortcut: no verifica la firma electrónica, solo que sea un PDF; ver pyHanko cuando toque."""
+    content = file.file.read(MAX_PDF + 1)
+    if len(content) > MAX_PDF:
+        raise services.error(422, "El PDF pesa más de 10 MB.")
+    if not content.startswith(b"%PDF-"):
+        raise services.error(422, "El archivo debe ser un PDF.")
+    return content, (file.filename or "permiso.pdf")[-200:]
 
 
 def find_permission(db: Session, permission_id: int) -> models.Permission:
@@ -75,9 +92,12 @@ def find_permission(db: Session, permission_id: int) -> models.Permission:
 
 
 @permissions.post("", response_model=schemas.PermissionOut, status_code=status.HTTP_201_CREATED)
-def request_permission(data: schemas.PermissionIn, tasks: BackgroundTasks, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+def request_permission(data: Annotated[schemas.PermissionIn, Form()], archivo: UploadFile, tasks: BackgroundTasks,
+                       db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    """Se pide con el formato en PDF adjunto: queda guardado en la base."""
     validate_future(data)
-    permission = models.Permission(user_id=user.id, **data.model_dump())
+    documento, nombre = read_pdf(archivo)
+    permission = models.Permission(user_id=user.id, documento=documento, documento_nombre=nombre, **data.model_dump())
     permission.motivo = permission.motivo.strip()
     db.add(permission)
     db.flush()  # para tener el id y ligarlo a los avisos
@@ -88,8 +108,9 @@ def request_permission(data: schemas.PermissionIn, tasks: BackgroundTasks, db: S
 
 
 @permissions.put("/{permission_id}", response_model=schemas.PermissionOut)
-def edit(permission_id: int, data: schemas.PermissionIn, tasks: BackgroundTasks, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
-    """Solo el dueño y mientras está pendiente: cambiar uno ya revisado se saltaría la aprobación."""
+def edit(permission_id: int, data: Annotated[schemas.PermissionIn, Form()], tasks: BackgroundTasks, archivo: UploadFile | None = None,
+         db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    """Solo el dueño y mientras está pendiente: cambiar uno ya revisado se saltaría la aprobación. Sin archivo, queda el PDF anterior."""
     permission = find_permission(db, permission_id)
     if permission.user_id != user.id:
         raise services.error(403, "Solo puedes editar tus propios permisos.")
@@ -98,6 +119,8 @@ def edit(permission_id: int, data: schemas.PermissionIn, tasks: BackgroundTasks,
     validate_future(data)
     for field, value in data.model_dump().items():
         setattr(permission, field, value)
+    if archivo is not None:
+        permission.documento, permission.documento_nombre = read_pdf(archivo)
     permission.motivo = permission.motivo.strip()
     resolve_notices(db, permission.id)
     notify_approvers(db, tasks, user, f"cambió su permiso: ahora es para el {describe(permission)}.", permission.id)
@@ -123,7 +146,9 @@ def remove(permission_id: int, tasks: BackgroundTasks, db: Session = Depends(get
 
 
 @permissions.put("/{permission_id}/revisar", response_model=schemas.PermissionOut)
-def review(permission_id: int, data: schemas.ReviewIn, tasks: BackgroundTasks, db: Session = Depends(get_db), admin: models.User = Depends(get_current_user)):
+def review(permission_id: int, aprobado: Annotated[bool, Form()], tasks: BackgroundTasks, archivo: UploadFile | None = None,
+           db: Session = Depends(get_db), admin: models.User = Depends(get_current_user)):
+    """Para aprobar se sube el formato firmado por quien aprueba; para rechazar no hace falta."""
     permission = find_permission(db, permission_id)
     if permission.user_id == admin.id:
         raise services.error(403, "Tu propio permiso lo tiene que aprobar otra persona: un administrador, el Director Ejecutivo o el responsable de tu área.")
@@ -131,7 +156,11 @@ def review(permission_id: int, data: schemas.ReviewIn, tasks: BackgroundTasks, d
         raise services.error(403, "Solo un administrador, el Director Ejecutivo o el responsable del área puede aprobar este permiso.")
     if permission.estado != "pendiente":
         raise services.error(409, "Ese permiso ya fue revisado.")
-    permission.estado = "aprobado" if data.aprobado else "rechazado"
+    if aprobado:
+        if archivo is None:
+            raise services.error(422, "Para aprobar sube el PDF del permiso firmado por ti.")
+        permission.firmado, permission.firmado_nombre = read_pdf(archivo)
+    permission.estado = "aprobado" if aprobado else "rechazado"
     permission.revisado_por = admin.id
     # Ya lo revisó un admin: a los demás admins tampoco les debe seguir saliendo
     resolve_notices(db, permission.id)
@@ -139,6 +168,20 @@ def review(permission_id: int, data: schemas.ReviewIn, tasks: BackgroundTasks, d
     db.commit()
     db.refresh(permission)
     return permission
+
+
+@permissions.get("/{permission_id}/{kind}")
+def download(permission_id: int, kind: str, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    """El PDF de la solicitud (documento) o el firmado: lo ven el dueño y quienes pueden aprobarlo."""
+    if kind not in ("documento", "firmado"):
+        raise services.error(404, "No existe ese archivo")
+    permission = find_permission(db, permission_id)
+    if permission.user_id != user.id and not can_review(user, permission):
+        raise services.error(403, "No puedes ver los archivos de este permiso.")
+    content = getattr(permission, kind)
+    if content is None:
+        raise services.error(404, "Este permiso no tiene ese PDF.")
+    return Response(content, media_type="application/pdf")
 
 
 @notifications.get("", response_model=list[schemas.NotificationOut])

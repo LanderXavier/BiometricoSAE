@@ -4,6 +4,9 @@ import pytest
 
 from app import services
 
+# Los permisos se piden con el formato en PDF adjunto
+PDF = {"archivo": ("permiso.pdf", b"%PDF-1.4 prueba", "application/pdf")}
+
 
 def auth(client, username, password):
     token = client.post("/api/auth/login", data={"username": username, "password": password}).json()["access_token"]
@@ -95,8 +98,8 @@ def test_schedule_rules(client, monkeypatch, base):
     r = punch_at(client, monkeypatch, emp, "12:40")
     assert r.status_code == 422 and "13:00" in r.json()["detail"]
     punch_at(client, monkeypatch, emp, "13:00")
-    # Regreso a los 31 minutos: se registra pero con exceso
-    assert punch_at(client, monkeypatch, emp, "13:31").json()["exceso_almuerzo"] is True
+    # Regreso a los 31 minutos: se registra y ya no se marca exceso de almuerzo
+    assert punch_at(client, monkeypatch, emp, "13:31").json()["exceso_almuerzo"] is False
     # Salida antes de hora
     r = punch_at(client, monkeypatch, emp, "16:59")
     assert r.status_code == 422 and "17:00" in r.json()["detail"]
@@ -191,7 +194,7 @@ def test_automatic_clock_out(client, monkeypatch, admin_headers, base):
 def test_permissions_and_notifications(client, monkeypatch, admin_headers, base):
     emp = base["emp"]
     monkeypatch.setattr(services, "local_now", lambda: datetime(2026, 12, 9, 10, 0))
-    request_permission = lambda data, h=emp: client.post("/api/permisos", json={"motivo": "Cita médica", **data}, headers=h)
+    request_permission = lambda data, h=emp: client.post("/api/permisos", files=PDF, data={"motivo": "Cita médica", **data}, headers=h)
 
     # Solo a futuro
     assert request_permission({"fecha": "2026-12-08"}).status_code == 422
@@ -209,40 +212,67 @@ def test_permissions_and_notifications(client, monkeypatch, admin_headers, base)
     assert all(n["leida"] for n in client.get("/api/notificaciones", headers=admin_headers).json())
 
     # El empleado no aprueba ni ve los de otros
-    assert client.put(f"/api/permisos/{p['id']}/revisar", json={"aprobado": True}, headers=emp).status_code == 403
+    assert client.put(f"/api/permisos/{p['id']}/revisar", files=PDF, data={"aprobado": True}, headers=emp).status_code == 403
     assert client.get("/api/biometrico/dashboard", headers=admin_headers).json()["permisos_pendientes"] == 2
-    r = client.put(f"/api/permisos/{p['id']}/revisar", json={"aprobado": True}, headers=admin_headers).json()
+    r = client.put(f"/api/permisos/{p['id']}/revisar", files=PDF, data={"aprobado": True}, headers=admin_headers).json()
     assert r["estado"] == "aprobado" and r["revisor"]["nombres"] == "Administrador"
-    assert client.put(f"/api/permisos/{p['id']}/revisar", json={"aprobado": False}, headers=admin_headers).status_code == 409
+    assert client.put(f"/api/permisos/{p['id']}/revisar", files=PDF, data={"aprobado": False}, headers=admin_headers).status_code == 409
     assert "aprobado" in client.get("/api/notificaciones", headers=emp).json()[0]["mensaje"]
 
     # Un admin no se aprueba a sí mismo
     own = request_permission({"fecha": "2026-12-11"}, admin_headers).json()
-    assert client.put(f"/api/permisos/{own['id']}/revisar", json={"aprobado": True}, headers=admin_headers).status_code == 403
+    assert client.put(f"/api/permisos/{own['id']}/revisar", files=PDF, data={"aprobado": True}, headers=admin_headers).status_code == 403
     assert len(client.get("/api/permisos", headers=emp).json()) == 2
 
 
 def test_update_and_remove_permission(client, monkeypatch, admin_headers, base):
     emp = base["emp"]
     monkeypatch.setattr(services, "local_now", lambda: datetime(2026, 12, 9, 10, 0))
-    p = client.post("/api/permisos", json={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=emp).json()
+    p = client.post("/api/permisos", files=PDF, data={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=emp).json()
 
     # Mientras está pendiente el dueño lo edita; nadie más
-    r = client.put(f"/api/permisos/{p['id']}", json={"fecha": "2026-12-11", "hora_desde": "08:00", "hora_hasta": "10:00", "motivo": "Trámite"}, headers=emp)
+    r = client.put(f"/api/permisos/{p['id']}", data={"fecha": "2026-12-11", "hora_desde": "08:00", "hora_hasta": "10:00", "motivo": "Trámite"}, headers=emp)
     assert r.status_code == 200 and r.json()["hora_desde"] == "08:00:00"
-    assert client.put(f"/api/permisos/{p['id']}", json={"fecha": "2026-12-11", "motivo": "X"*5}, headers=admin_headers).status_code == 403
-    assert client.put(f"/api/permisos/{p['id']}", json={"fecha": "2026-12-01", "motivo": "Trámite"}, headers=emp).status_code == 422
+    assert client.put(f"/api/permisos/{p['id']}", data={"fecha": "2026-12-11", "motivo": "X"*5}, headers=admin_headers).status_code == 403
+    assert client.put(f"/api/permisos/{p['id']}", data={"fecha": "2026-12-01", "motivo": "Trámite"}, headers=emp).status_code == 422
 
     # Revisado ya no se edita, pero sí se elimina
-    client.put(f"/api/permisos/{p['id']}/revisar", json={"aprobado": True}, headers=admin_headers)
-    assert client.put(f"/api/permisos/{p['id']}", json={"fecha": "2026-12-12", "motivo": "Trámite"}, headers=emp).status_code == 409
+    client.put(f"/api/permisos/{p['id']}/revisar", files=PDF, data={"aprobado": True}, headers=admin_headers)
+    assert client.put(f"/api/permisos/{p['id']}", data={"fecha": "2026-12-12", "motivo": "Trámite"}, headers=emp).status_code == 409
     assert client.delete(f"/api/permisos/{p['id']}", headers=emp).status_code == 204
     assert client.get("/api/permisos", headers=emp).json() == []
 
     # El admin elimina el de otro y al empleado le llega el aviso
-    other = client.post("/api/permisos", json={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=emp).json()
+    other = client.post("/api/permisos", files=PDF, data={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=emp).json()
     assert client.delete(f"/api/permisos/{other['id']}", headers=admin_headers).status_code == 204
     assert "eliminó tu permiso" in client.get("/api/notificaciones", headers=emp).json()[0]["mensaje"]
+
+
+def test_permission_pdfs(client, monkeypatch, admin_headers, base):
+    emp = base["emp"]
+    monkeypatch.setattr(services, "local_now", lambda: datetime(2026, 12, 9, 10, 0))
+    data = {"fecha": "2026-12-10", "motivo": "Trámite"}
+    # Sin PDF o con otro tipo de archivo no se pide
+    assert client.post("/api/permisos", data=data, headers=emp).status_code == 422
+    fake = {"archivo": ("x.pdf", b"no soy pdf", "application/pdf")}
+    assert client.post("/api/permisos", files=fake, data=data, headers=emp).status_code == 422
+    p = client.post("/api/permisos", files=PDF, data=data, headers=emp).json()
+    assert p["documento_nombre"] == "permiso.pdf" and p["firmado_nombre"] is None
+    assert client.get(f"/api/permisos/{p['id']}/documento", headers=admin_headers).content == b"%PDF-1.4 prueba"
+    assert client.get(f"/api/permisos/{p['id']}/firmado", headers=emp).status_code == 404
+
+    # Aprobar pide el PDF firmado; rechazar no
+    assert client.put(f"/api/permisos/{p['id']}/revisar", data={"aprobado": "true"}, headers=admin_headers).status_code == 422
+    signed = {"archivo": ("firmado.pdf", b"%PDF-1.4 firmado", "application/pdf")}
+    r = client.put(f"/api/permisos/{p['id']}/revisar", files=signed, data={"aprobado": "true"}, headers=admin_headers).json()
+    assert r["estado"] == "aprobado" and r["firmado_nombre"] == "firmado.pdf"
+    assert client.get(f"/api/permisos/{p['id']}/firmado", headers=emp).content == b"%PDF-1.4 firmado"
+    other = client.post("/api/permisos", files=PDF, data={**data, "fecha": "2026-12-11"}, headers=emp).json()
+    assert client.put(f"/api/permisos/{other['id']}/revisar", data={"aprobado": "false"}, headers=admin_headers).json()["estado"] == "rechazado"
+
+    # Otro empleado no descarga los PDF ajenos
+    own = client.post("/api/permisos", files=PDF, data=data, headers=admin_headers).json()
+    assert client.get(f"/api/permisos/{own['id']}/documento", headers=emp).status_code == 403
 
 
 def test_clock_in_after_limit_rejected(client, monkeypatch, base):
@@ -262,7 +292,7 @@ def test_change_password(client, base):
 def test_delete_notifications(client, monkeypatch, admin_headers, base):
     monkeypatch.setattr(services, "local_now", lambda: datetime(2026, 12, 9, 10, 0))
     for day in ("2026-12-10", "2026-12-11", "2026-12-12"):
-        client.post("/api/permisos", json={"fecha": day, "motivo": "Trámite"}, headers=base["emp"])
+        client.post("/api/permisos", files=PDF, data={"fecha": day, "motivo": "Trámite"}, headers=base["emp"])
     items = client.get("/api/notificaciones", headers=admin_headers).json()
     assert len(items) == 3
 
@@ -295,10 +325,10 @@ def test_notices_close_when_permission_handled(client, monkeypatch, admin_header
         "password": "secreta123", "id_area": base["area"]["id"], "id_rol": base["rol"]["id"], "is_admin": True,
     }, headers=admin_headers)
     second_admin = auth(client, "rosa.vera", "secreta123")
-    p = client.post("/api/permisos", json={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=base["emp"]).json()
+    p = client.post("/api/permisos", files=PDF, data={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=base["emp"]).json()
     assert [n["leida"] for n in client.get("/api/notificaciones", headers=second_admin).json()] == [False]
 
-    client.put(f"/api/permisos/{p['id']}/revisar", json={"aprobado": True}, headers=admin_headers)
+    client.put(f"/api/permisos/{p['id']}/revisar", files=PDF, data={"aprobado": True}, headers=admin_headers)
     assert [n["leida"] for n in client.get("/api/notificaciones", headers=second_admin).json()] == [True]
     # Al empleado sí le llega la respuesta como nueva
     assert client.get("/api/notificaciones", headers=base["emp"]).json()[0]["leida"] is False
@@ -330,28 +360,28 @@ def test_area_manager_approves(client, monkeypatch, admin_headers, base):
     assert r["responsable"]["nombres"] == "Jefe"
 
     manager_h, outsider_h = auth(client, "jefe.prueba", "secreta123"), auth(client, "ajeno.prueba", "secreta123")
-    p = client.post("/api/permisos", json={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=base["emp"]).json()
+    p = client.post("/api/permisos", files=PDF, data={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=base["emp"]).json()
     # Al jefe del área le llega el aviso y lo ve en su lista; al de otra área no
     assert "pide permiso" in client.get("/api/notificaciones", headers=manager_h).json()[0]["mensaje"]
     assert client.get("/api/notificaciones", headers=outsider_h).json() == []
     assert [x["id"] for x in client.get("/api/permisos", headers=manager_h).json()] == [p["id"]]
     assert client.get("/api/permisos", headers=outsider_h).json() == []
 
-    assert client.put(f"/api/permisos/{p['id']}/revisar", json={"aprobado": True}, headers=outsider_h).status_code == 403
-    assert client.put(f"/api/permisos/{p['id']}/revisar", json={"aprobado": True}, headers=manager_h).json()["estado"] == "aprobado"
+    assert client.put(f"/api/permisos/{p['id']}/revisar", files=PDF, data={"aprobado": True}, headers=outsider_h).status_code == 403
+    assert client.put(f"/api/permisos/{p['id']}/revisar", files=PDF, data={"aprobado": True}, headers=manager_h).json()["estado"] == "aprobado"
     # El jefe no aprueba el suyo
-    own = client.post("/api/permisos", json={"fecha": "2026-12-11", "motivo": "Trámite"}, headers=manager_h).json()
-    assert client.put(f"/api/permisos/{own['id']}/revisar", json={"aprobado": True}, headers=manager_h).status_code == 403
+    own = client.post("/api/permisos", files=PDF, data={"fecha": "2026-12-11", "motivo": "Trámite"}, headers=manager_h).json()
+    assert client.put(f"/api/permisos/{own['id']}/revisar", files=PDF, data={"aprobado": True}, headers=manager_h).status_code == 403
 
     # El Director Ejecutivo (nivel ejecutivo) recibe el aviso y aprueba el permiso del jefe, de cualquier área
     executive_role = client.post("/api/roles", json={"role_name": "Director Ejecutivo", "nivel": "ejecutivo"}, headers=admin_headers).json()
     executive_user = new_user("director", other_area["id"])
     client.put(f"/api/users/{executive_user['id']}", json={"id_rol": executive_role["id"]}, headers=admin_headers)
     executive_h = auth(client, "director.prueba", "secreta123")
-    other = client.post("/api/permisos", json={"fecha": "2026-12-12", "motivo": "Trámite"}, headers=manager_h).json()
+    other = client.post("/api/permisos", files=PDF, data={"fecha": "2026-12-12", "motivo": "Trámite"}, headers=manager_h).json()
     assert any("Jefe" in n["mensaje"] for n in client.get("/api/notificaciones", headers=executive_h).json())
     assert len(client.get("/api/permisos", headers=executive_h).json()) == 3
-    assert client.put(f"/api/permisos/{other['id']}/revisar", json={"aprobado": True}, headers=executive_h).json()["estado"] == "aprobado"
+    assert client.put(f"/api/permisos/{other['id']}/revisar", files=PDF, data={"aprobado": True}, headers=executive_h).json()["estado"] == "aprobado"
 
 
 def test_delete_only_when_unused(client, monkeypatch, admin_headers, base):
@@ -378,7 +408,7 @@ def test_delete_only_when_unused(client, monkeypatch, admin_headers, base):
         "nombres": "Temporal", "apellidos": "Prueba", "email": "tmp@sae.gob.ec", "username": "tmp",
         "password": "secreta123", "id_area": base["area"]["id"], "id_rol": base["rol"]["id"],
     }, headers=admin_headers).json()
-    client.post("/api/permisos", json={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=auth(client, "temporal.prueba", "secreta123"))
+    client.post("/api/permisos", files=PDF, data={"fecha": "2026-12-10", "motivo": "Trámite"}, headers=auth(client, "temporal.prueba", "secreta123"))
     assert client.delete(f"/api/users/{new['id']}", headers=admin_headers).status_code == 204
     assert client.get(f"/api/users/{new['id']}", headers=admin_headers).status_code == 404
     me = client.get("/api/auth/me", headers=admin_headers).json()["id"]
@@ -445,8 +475,8 @@ def test_activities_on_clock_out(client, monkeypatch, admin_headers, base):
 def test_permission_hours_reduce_activity_hours(client, monkeypatch, admin_headers, base):
     emp = base["emp"]
     monkeypatch.setattr(services, "local_now", lambda: datetime(2026, 12, 8, 9, 0))
-    p = client.post("/api/permisos", json={"fecha": "2026-12-09", "hora_desde": "14:00", "hora_hasta": "16:30", "motivo": "Cita médica"}, headers=emp).json()
-    client.put(f"/api/permisos/{p['id']}/revisar", json={"aprobado": True}, headers=admin_headers)
+    p = client.post("/api/permisos", files=PDF, data={"fecha": "2026-12-09", "hora_desde": "14:00", "hora_hasta": "16:30", "motivo": "Cita médica"}, headers=emp).json()
+    client.put(f"/api/permisos/{p['id']}/revisar", files=PDF, data={"aprobado": True}, headers=admin_headers)
     punch_at(client, monkeypatch, emp, "08:00")
     assert client.get("/api/biometrico/hoy", headers=emp).json()["horas_actividades"] == 5.5
     assert punch_at(client, monkeypatch, emp, "17:00").status_code == 422
@@ -482,4 +512,87 @@ def test_auto_clock_out_leaves_activities_pending(client, monkeypatch, admin_hea
     assert r["actividades_pendientes"] is False
     assert client.get("/api/biometrico/hoy", headers=emp).json()["pendientes"] == []
     assert client.get("/api/notificaciones", headers=emp).json()[0]["leida"]
-    assert client.post(url, json={"actividades": DAY_WORK}, headers=emp).status_code == 409
+    # Ya completas, se pueden corregir mientras sea el mismo mes
+    assert client.post(url, json={"actividades": DAY_WORK}, headers=emp).status_code == 200
+
+
+def test_missed_day_and_edit_activities(client, monkeypatch, admin_headers, base):
+    emp = base["emp"]
+    work = [{"descripcion": "Informe de inspección", "horas": 8}]
+    # Hoy (09/12) se timbra normal y luego se corrigen las actividades del mes
+    rec = punch_at(client, monkeypatch, emp, "08:00").json()
+    for hhmm in ("13:00", "13:20", "17:00"):
+        punch_at(client, monkeypatch, emp, hhmm)
+    r = client.post(f"/api/biometrico/{rec['id']}/actividades", json={"actividades": work}, headers=emp)
+    assert r.status_code == 200 and r.json()["actividades"][0]["descripcion"] == "Informe de inspección"
+
+    missed = lambda fecha, h=emp: client.post("/api/biometrico/sin-timbrar", json={
+        "fecha": fecha, "actividades": work}, headers=h)
+    assert missed("2026-12-09").status_code == 422   # hoy se timbra
+    assert missed("2026-12-06").status_code == 422   # domingo
+    assert missed("2026-10-01").status_code == 422   # más de 31 días
+    assert missed("2026-12-07", admin_headers).status_code == 403
+    day = missed("2026-12-07").json()
+    assert day["sin_timbrar"] and day["estado"] == "por_aprobar" and day["ingreso"] is None
+    assert missed("2026-12-07").status_code == 409   # ya existe
+    # Sale en Actividades y le llega el aviso al admin
+    assert any(d["id"] == day["id"] for d in client.get("/api/biometrico/actividades", headers=admin_headers).json())
+    assert "sin timbrar" in client.get("/api/notificaciones", headers=admin_headers).json()[0]["mensaje"]
+
+    # El propio empleado no se aprueba; el admin sí
+    assert client.put(f"/api/biometrico/{day['id']}/revisar", json={"aprobado": True}, headers=emp).status_code == 403
+    r = client.put(f"/api/biometrico/{day['id']}/revisar", json={"aprobado": True}, headers=admin_headers).json()
+    assert r["estado"] == "aprobado" and r["revisor"]["nombres"] == "Administrador"
+    assert client.put(f"/api/biometrico/{day['id']}/revisar", json={"aprobado": False}, headers=admin_headers).status_code == 409
+
+    # Un día del mes anterior ya no se edita
+    old = missed("2026-11-30").json()
+    assert client.post(f"/api/biometrico/{old['id']}/actividades", json={"actividades": work}, headers=emp).status_code == 409
+
+
+def test_activity_hours_follow_permissions(client, monkeypatch, admin_headers, base):
+    """El máximo de horas de actividades descuenta solo los permisos aprobados de ese día y de esa persona."""
+    emp = base["emp"]
+    at = lambda d, h=10: monkeypatch.setattr(services, "local_now", lambda: datetime(2026, 12, d, h, 0))
+    hours = lambda fecha, h=emp: client.get("/api/biometrico/horas-actividades", params={"fecha": fecha}, headers=h).json()["horas"]
+    ask = lambda data, h=emp: client.post("/api/permisos", files=PDF, data={"motivo": "Trámite", **data}, headers=h).json()
+    approve = lambda p: client.put(f"/api/permisos/{p['id']}/revisar", files=PDF, data={"aprobado": "true"}, headers=admin_headers)
+    work = lambda *hs: [{"descripcion": f"Tarea {i}", "horas": h} for i, h in enumerate(hs)]
+
+    at(1)
+    assert hours("2026-12-02") == 8  # sin permisos
+    # 02/12: uno de 2 h aprobado, uno de 1 h pendiente y uno rechazado -> solo cuenta el aprobado
+    approve(ask({"fecha": "2026-12-02", "hora_desde": "08:00", "hora_hasta": "10:00"}))
+    ask({"fecha": "2026-12-02", "hora_desde": "15:00", "hora_hasta": "16:00"})
+    rejected = ask({"fecha": "2026-12-02", "hora_desde": "11:00", "hora_hasta": "12:00"})
+    client.put(f"/api/permisos/{rejected['id']}/revisar", data={"aprobado": "false"}, headers=admin_headers)
+    assert hours("2026-12-02") == 6
+    # 03/12: dos aprobados (2 h + 1,5 h) se suman; minutos sueltos se redondean
+    approve(ask({"fecha": "2026-12-03", "hora_desde": "08:00", "hora_hasta": "10:00"}))
+    approve(ask({"fecha": "2026-12-03", "hora_desde": "15:00", "hora_hasta": "16:30"}))
+    assert hours("2026-12-03") == 4.5
+    approve(ask({"fecha": "2026-12-07", "hora_desde": "08:00", "hora_hasta": "09:20"}))
+    assert hours("2026-12-07") == 6.67
+    # 04/12: día completo -> 0; un permiso más largo que la jornada tampoco baja de 0
+    approve(ask({"fecha": "2026-12-04"}))
+    assert hours("2026-12-04") == 0
+    approve(ask({"fecha": "2026-12-08", "hora_desde": "07:00", "hora_hasta": "18:00"}))
+    assert hours("2026-12-08") == 0
+    # Los permisos de otra persona no cuentan
+    assert hours("2026-12-02", admin_headers) == 8
+
+    # Registrar y editar respetan ese máximo
+    at(9)
+    missed = lambda fecha, acts: client.post("/api/biometrico/sin-timbrar", json={"fecha": fecha, "actividades": acts}, headers=emp)
+    r = missed("2026-12-02", work(4, 3))
+    assert r.status_code == 422 and "6 h" in r.json()["detail"]
+    day = missed("2026-12-02", work(4, 2)).json()
+    edit = lambda acts: client.post(f"/api/biometrico/{day['id']}/actividades", json={"actividades": acts}, headers=emp)
+    assert edit(work(6.25)).status_code == 422
+    assert edit(work(3, 3)).status_code == 200
+    assert edit(work(5)).status_code == 200      # puede quedar por debajo del máximo
+    assert edit([]).status_code == 422           # pero no vacío
+    assert missed("2026-12-03", work(4.5)).status_code == 201
+    assert missed("2026-12-07", work(6.5)).status_code == 201   # 6,67 h disponibles
+    assert missed("2026-12-04", work(1)).status_code == 422     # día completo: no se registra
+    assert missed("2026-12-08", work(1)).status_code == 422

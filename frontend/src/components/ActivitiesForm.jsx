@@ -4,8 +4,9 @@ import { getErrorMessage } from '../api'
 const empty = () => ({ descripcion: '', horas: '' })
 
 // Lista de actividades del día: mínimo una y, entre todas, no más de `max` horas (jornada menos permisos)
-export default function ActivitiesForm({ id, max, submitLabel, onSubmit }) {
-  const [rows, setRows] = useState([empty()])
+// initial: actividades ya guardadas, para corregirlas; onCancel muestra el botón Cancelar
+export default function ActivitiesForm({ id, max, submitLabel, onSubmit, initial, onCancel }) {
+  const [rows, setRows] = useState(initial?.length ? initial.map((a) => ({ descripcion: a.descripcion, horas: String(a.horas) })) : [empty()])
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
   const total = rows.reduce((sum, r) => sum + (Number(r.horas) || 0), 0)
@@ -56,6 +57,7 @@ export default function ActivitiesForm({ id, max, submitLabel, onSubmit }) {
       <button type="submit" className="btn btn-primary btn-timbrar" disabled={sending || over}>
         {sending ? 'Guardando…' : submitLabel}
       </button>
+      {onCancel && <button type="button" className="btn btn-timbrar actividades-cancelar" onClick={onCancel}>Cancelar</button>}
     </form>
   )
 }

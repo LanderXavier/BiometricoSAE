@@ -65,8 +65,7 @@ export default function Punch() {
     const mark = today.siguiente
     const res = await api.post('/biometrico/timbrar', { lugar: place, actividades })
     const time = formatTime(res.data[mark])
-    const extra = mark === 'ingreso' && res.data.atraso ? ' Quedó registrado como atraso.'
-      : mark === 'regreso_almuerzo' && res.data.exceso_almuerzo ? ' Superaste el tiempo de almuerzo permitido.' : ''
+    const extra = mark === 'ingreso' && res.data.atraso ? ' Quedó registrado como atraso.' : ''
     setFinished({ text: `${MARKS[mark]} registrado`, time, extra: extra.trim() })
     await load()
   }
@@ -111,7 +110,7 @@ export default function Punch() {
 
       {pendientes.map(({ registro: r, horas_actividades: max }) => (
         <section key={r.id} className="panel pendiente-panel" aria-labelledby={`pendiente-${r.id}`}>
-          <h2 id={`pendiente-${r.id}`}>Actividades pendientes del {formatDate(r.fecha)}</h2>
+          <h2 id={`pendiente-${r.id}`}>Actividades pendientes del <span className="fecha-pendiente">{formatDate(r.fecha)}</span></h2>
           <p className="muted">
             {r.salida_automatica ? 'Tu salida se marcó sola porque no la registraste.' : 'Esa jornada se cerró sin actividades.'}
             {' '}Registra lo que hiciste para que ese día quede confirmado.
@@ -190,7 +189,6 @@ export default function Punch() {
             {ORDER.map((mark) => {
               const time = record?.[mark]
               const flag = (mark === 'ingreso' && record?.atraso) ? 'Atraso'
-                : (mark === 'regreso_almuerzo' && record?.exceso_almuerzo) ? 'Exceso'
                 : (mark === 'regreso_almuerzo' && record?.regreso_automatico) || (mark === 'salida' && record?.salida_automatica) ? 'Automático' : null
               const status = time ? 'hecha' : mark === siguiente && !dayFinished ? 'actual' : 'pendiente'
               return (

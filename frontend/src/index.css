@@ -64,7 +64,16 @@ button:disabled, input:disabled { cursor: not-allowed; }
 }
 .app-name { font-weight: 700; letter-spacing: -0.01em; display: flex; align-items: center; gap: 0.6rem; }
 .app-name::before { content: ''; width: 10px; height: 10px; background: var(--accent); border-radius: 2px; }
-.topbar nav { display: flex; gap: 0.25rem; flex: 1; }
+.nav-wrap { flex: 1; min-width: 0; position: relative; display: flex; }
+.topbar nav { display: flex; gap: 0.25rem; flex: 1; min-width: 0; }
+/* Flechas a los lados del menú cuando hay más opciones para deslizar */
+.nav-flecha {
+  position: absolute; top: 0; bottom: 3px; z-index: 1; width: 2.6rem; display: flex; align-items: center;
+  border: 0; padding: 0; color: #fff; cursor: pointer;
+}
+.nav-flecha svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.nav-flecha-izq { left: 0; justify-content: flex-start; padding-left: 0.3rem; background: linear-gradient(to right, var(--primary-dark) 55%, transparent); }
+.nav-flecha-der { right: 0; justify-content: flex-end; padding-right: 0.3rem; background: linear-gradient(to left, var(--primary-dark) 55%, transparent); }
 .topbar nav a {
   color: #e6eef1; text-decoration: none; padding: 0 0.6rem;
   min-height: 60px; display: flex; align-items: center;
@@ -190,6 +199,7 @@ textarea { resize: vertical; }
 .tag-inactivo { color: var(--muted); background: #eeebe3; border-color: var(--line); }
 /* Atraso y exceso de almuerzo: el único uso del ocre como alerta, para que se vea en la tabla */
 .tag-alerta { color: var(--review); background: var(--review-bg); border-color: #ead1a8; }
+.tag-peligro { color: var(--danger); background: var(--danger-bg); border-color: #efc4c0; }
 
 .row-sub { display: block; color: var(--muted); font-size: 0.85rem; margin-top: 0.15rem; }
 .cell-hora { display: inline-flex; align-items: center; gap: 0.5rem; }
@@ -211,6 +221,11 @@ textarea { resize: vertical; }
 }
 .alert-error { color: var(--danger); background: var(--danger-bg); border-color: #e7b9b4; }
 .alert-success { color: var(--success); background: var(--success-bg); border-color: #b9d8c2; }
+.alert-aviso { color: var(--review); background: var(--review-bg); border-color: #ead1a8; }
+.dias-faltan { display: block; }
+.dias-faltan p { margin: 0 0 0.6rem; }
+.dias-faltan-lista { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.dias-faltan-lista .btn { color: var(--danger); border-color: #efc4c0; font-weight: 600; }
 .alert-info { color: var(--primary-dark); background: #eaf0f2; border-color: #c3d3d9; }
 
 /* Textos auxiliares */
@@ -343,23 +358,46 @@ input::placeholder { color: #6b7570; }
 /* Tablet: el menú del admin (6 enlaces) baja a su propia fila para no empujar la sesión */
 @media (max-width: 1000px) {
   .topbar-inner { gap: 0 1rem; padding: 0.5rem 1rem 0; }
-  .topbar nav { order: 3; flex-basis: 100%; }
+  .nav-wrap { order: 3; flex-basis: 100%; }
   .topbar nav a { min-height: 48px; }
 }
 
+/* Barra de abajo: solo en el celular */
+.tabbar { display: none; }
+
 /* Móvil */
 @media (max-width: 720px) {
+  /* El menú de arriba se cambia por la barra fija de abajo, al alcance del pulgar */
+  .nav-wrap { display: none; }
+  .tabbar {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    background: var(--primary-dark); padding-bottom: env(safe-area-inset-bottom);
+    box-shadow: 0 -4px 16px -6px rgba(0, 0, 0, 0.35);
+  }
+  .tab {
+    flex: 1; min-width: 0; min-height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem;
+    background: none; border: 0; border-top: 3px solid transparent; color: #b9ccd3; font: inherit; font-size: 0.7rem;
+    text-decoration: none; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .tab.active { color: #fff; font-weight: 600; border-top-color: var(--accent); }
+  .tab:focus-visible { outline-offset: -3px; }
+  /* "Más": hoja que sube encima de la barra con lo de administración */
+  .tab-mas {
+    position: absolute; right: 0.5rem; bottom: calc(100% + 0.5rem); min-width: 200px; padding: 0.35rem;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: 0 10px 30px -8px rgba(29, 39, 51, 0.35);
+  }
+  .tab-mas .cuenta-opcion.active { color: var(--primary); font-weight: 600; }
+  body { padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
   /* Solo las iniciales: la barra queda en una fila + el menú */
   .cuenta-nombre, .cuenta-flecha { display: none; }
   .cuenta-btn { padding: 0 0.3rem; }
   .stats { grid-template-columns: 1fr 1fr; }
   /* Menú en una sola fila que se desliza con el dedo (antes ocupaba hasta 3 filas en el admin) */
-  .topbar-inner { padding: 0.35rem 0.75rem 0; gap: 0 0.5rem; }
-  .topbar nav {
-    margin: 0 -0.75rem; padding: 0 0.75rem; gap: 0.25rem; overflow-x: auto; scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 0.75rem, #000 calc(100% - 1.5rem), transparent);
-            mask-image: linear-gradient(to right, transparent 0, #000 0.75rem, #000 calc(100% - 1.5rem), transparent);
-  }
+  .topbar-inner { padding: 0.35rem 0.75rem; gap: 0 0.5rem; }
+  .nav-wrap { margin: 0 -0.75rem; }
+  .topbar nav { padding: 0 0.75rem; gap: 0.25rem; overflow-x: auto; scrollbar-width: none; }
   .topbar nav::-webkit-scrollbar { display: none; }
   .topbar nav a { flex: none; min-height: 46px; padding: 0 0.7rem; white-space: nowrap; }
   .container { padding: 1.5rem 1rem 3rem; }
@@ -405,7 +443,42 @@ input::placeholder { color: #6b7570; }
   .table td.actions { border-top: 1px solid #ebe7dc; margin-top: 0.25rem; padding-top: 0.75rem; }
   .table td.actions .btn { width: 100%; }
   .table .muted { white-space: normal; }
+
+  /* Registros y Actividades: cada día en una línea; al tocarla se despliega el detalle */
+  .solo-pc { display: none; }
+  .table .solo-movil { display: grid !important; }
+  .table td.cell-head:has(.fila-toggle) { padding: 0; margin: 0; border-bottom: 0; }
+  .fila-toggle {
+    grid-template-columns: 1fr auto; align-items: center; gap: 0.2rem 0.75rem; width: 100%; min-height: 56px;
+    padding: 0.7rem 1rem; background: none; border: 0; font: inherit; color: var(--ink); text-align: left; cursor: pointer;
+  }
+  .fila-toggle::after {
+    content: ''; grid-column: 2; grid-row: 1 / span 2; width: 0.5rem; height: 0.5rem; margin-right: 0.25rem;
+    border-right: 2px solid var(--primary); border-bottom: 2px solid var(--primary);
+    transform: translateY(-25%) rotate(45deg); transition: transform 0.2s;
+  }
+  .fila-toggle[aria-expanded="true"]::after { transform: translateY(25%) rotate(-135deg); }
+  .fila-fecha { font-weight: 600; font-size: 1.05rem; }
+  .fila-resumen { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; color: var(--muted); font-size: 0.9rem; }
+  .fila-quien { width: 100%; color: var(--ink); font-weight: 600; }
+  .table tr:not(.abierta):has(.fila-toggle) td:not(.cell-head) { display: none; }
+  .table tr.abierta .cell-head { border-bottom: 1px solid #ebe7dc; margin-bottom: 0.25rem; }
+  .table tr:has(.fila-toggle) { padding: 0; }
+  /* La lista de actividades va debajo de su etiqueta, sin viñetas sueltas */
+  .table .actividades-lista { clear: both; list-style: none; padding: 0.35rem 0 0; text-align: left; }
+  .table .actividades-lista li + li { margin-top: 0.35rem; }
+  /* Total de horas del día: franja sombreada al pie de la tarjeta */
+  .table td.fila-total {
+    margin: 0.35rem 0 -0.25rem; padding-top: 0.6rem; padding-bottom: 0.6rem;
+    border-top: 2px solid #c5d8de; background: #e8f1f3; color: var(--primary-dark); font-weight: 700;
+    border-radius: 0 0 var(--radius) var(--radius);
+  }
+  .table td.fila-total::before { color: var(--primary-dark); font-weight: 600; }
+  /* Acciones debajo del total; sin botones no ocupa espacio */
+  .table td.actions:has(.acciones-fila:empty), .table .fila-falta td.fila-total { display: none !important; }
+  .table .acciones-fila .btn { flex: 1; width: auto; }
 }
+@media (max-width: 720px) and (prefers-reduced-motion: reduce) { .fila-toggle::after { transition: none; } }
 
 /* Campana de notificaciones (arriba a la izquierda) */
 .notis { position: relative; }
@@ -507,6 +580,29 @@ input::placeholder { color: #6b7570; }
 .permiso-info p { margin: 0; }
 .permiso-cuando { font-weight: 600; }
 .permiso-info .row-title + .permiso-cuando { font-weight: 400; color: var(--muted); font-size: 0.9rem; }
+/* Enlaces a los PDF del permiso */
+.permiso-pdfs { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-top: 0.35rem; }
+.permiso-pdfs:empty { display: none; }
+.link-btn {
+  background: none; border: 0; padding: 0.35rem 0; min-height: 36px; font: inherit; font-size: 0.9rem;
+  color: var(--primary); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+/* Recuadro para adjuntar el PDF firmado al aprobar */
+.permiso-aprobar { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 1rem; }
+.permiso-aprobar .field { margin-bottom: 0.75rem; }
+/* Selector de PDF */
+.file-titulo { font-weight: 600; margin: 0 0 0.4rem; }
+.file-picker {
+  display: flex; align-items: center; gap: 0.75rem; min-height: 56px; padding: 0.6rem 0.75rem;
+  border: 2px dashed var(--line); border-radius: var(--radius); background: var(--paper); cursor: pointer;
+}
+.file-picker:hover { border-color: var(--primary); }
+.file-picker:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.file-picker.con-archivo { border-style: solid; border-color: var(--primary); background: var(--surface); }
+.file-picker svg { flex: none; width: 26px; height: 26px; fill: none; stroke: var(--primary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.file-nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.file-picker.con-archivo .file-nombre { color: var(--ink); font-weight: 600; }
+.file-accion { flex: none; font-size: 0.9rem; font-weight: 600; color: var(--primary); }
 .permiso-motivo { margin-top: 0.2rem !important; color: var(--muted); overflow-wrap: anywhere; }
 .row-sub-inline { font-weight: 400; color: var(--muted); }
 .permiso-estado { display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; text-align: right; }
@@ -518,6 +614,7 @@ input::placeholder { color: #6b7570; }
   .permiso-estado { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; text-align: left; }
   .permiso-acciones { width: 100%; margin: 0; }
   .permiso-acciones .btn { flex: 1; }
+  .permiso-aprobar .btn { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .notis-alerta { animation: none; } }
 
@@ -552,12 +649,20 @@ input::placeholder { color: #6b7570; }
 .actividades-form { text-align: left; width: 100%; max-width: 36rem; margin: 0 auto; }
 .actividades-form fieldset { border: 0; padding: 0; margin: 0 0 1rem; }
 .actividades-form legend { font-weight: 600; margin-bottom: 0.75rem; }
+.actividades-cancelar { display: flex; margin-top: 0.5rem; }
+.actividades-panel { margin-bottom: 1.5rem; scroll-margin-top: 1rem; }
+.actividades-panel .actividades-form { margin: 0; }
+.sin-timbrar-nota { margin: 0 0 0.4rem; }
+.acciones-fila { display: flex; gap: 0.4rem; justify-content: flex-end; flex-wrap: wrap; }
+.acciones-fila:empty { display: none; }
 .actividad-fila { display: grid; grid-template-columns: 1fr 6rem auto; gap: 0.75rem; align-items: end; }
 .actividad-fila .field { margin-bottom: 0.75rem; }
 .actividad-quitar { margin-bottom: 0.75rem; }
 .pendiente-panel { border-left: 4px solid var(--accent); margin-bottom: 1.5rem; }
 .pendiente-panel h2 { margin-top: 0; }
 .actividades-lista { margin: 0; padding-left: 1.1rem; }
+/* Filas plegables de Registros y Actividades: el botón solo existe en el celular */
+.solo-movil { display: none !important; }
 @media (max-width: 560px) {
   .actividad-fila { grid-template-columns: 1fr 5rem; }
   .actividad-quitar { grid-column: 1 / -1; justify-self: start; }
@@ -592,3 +697,5 @@ input::placeholder { color: #6b7570; }
 .datos-panel[open] .datos-toggle .ocultar { display: inline; }
 .datos-panel[open] summary { margin-bottom: 1rem; }
 @media (prefers-reduced-motion: reduce) { .datos-toggle, .datos-toggle::after { transition: none; } }
+/* Fecha de las actividades pendientes en Timbrar: en rojo para que se note */
+.fecha-pendiente { color: var(--danger); }
