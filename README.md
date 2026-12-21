@@ -119,10 +119,16 @@ se mueve; solo se actualiza si cambia el nombre. Al ingresar no importan las may
 su usuario.
 
 **Actividades**: al marcar la salida cada empleado registra lo que hizo (mínimo una actividad; entre todas, hasta 8 h
-menos las horas de permiso aprobado de ese día). Si la salida se marcó sola, la jornada queda **pendiente**: le llega
+menos las horas de permiso aprobado de ese día). Cada actividad admite, opcionalmente, el número de productos
+entregados y los anexos verificables, que se pasan al reporte mensual. Si la salida se marcó sola, la jornada queda **pendiente**: le llega
 un aviso y en Timbrar le aparece el formulario para completarla. No necesitan aprobación. En **Actividades** el admin
 y el Director Ejecutivo ven las de todos, el responsable las de su área y el resto las suyas. Un administrador no puede
 corregir sus propias marcaciones, y la cuenta `admin` del sistema no timbra.
+
+**Reporte mensual**: en Actividades se elige el mes y se descarga un Excel con la plantilla `Plantilla.xlsx`
+(`backend/templates/Plantilla.xlsx`): una fila por actividad, agrupadas por semana y día, con el nombre del servidor,
+su jefe inmediato (responsable del área) y la fecha de entrega. El admin, el Director Ejecutivo y el responsable del
+área pueden elegir a cualquier empleado visible; el resto descarga el suyo.
 
 **Eliminar**: empleados, horarios, áreas y roles se eliminan desde su formulario de edición, solo si no tienen datos
 ligados (un área o rol sin empleados, un horario que no es el activo, un empleado sin marcaciones). Si los tienen, se
@@ -172,6 +178,9 @@ está en `/docs`.
 | GET | `/api/biometrico/hoy` | todos | Hora del servidor, horario activo, registro de hoy y siguiente marca |
 | POST | `/api/biometrico/timbrar` | todos | Registra la siguiente marca. Body: `{"lugar": "oficina" \| "domicilio"}` |
 | GET | `/api/biometrico?desde&hasta&user_id&id_area` | todos | Historial. El empleado solo recibe el suyo |
+| GET | `/api/biometrico/actividades?desde&hasta` | todos | Jornadas con actividades o pendientes, según lo que pueda ver cada quien |
+| GET | `/api/biometrico/usuarios-actividades` | todos | Empleados cuyos reportes puede descargar quien consulta |
+| GET | `/api/biometrico/reporte-mensual?mes&user_id` | todos | Reporte mensual de actividades en Excel (`mes=AAAA-MM`) |
 | GET · POST · PUT | `/api/areas`, `/api/roles`, `/api/horarios` | GET todos, el resto admin | Datos maestros |
 | GET · POST · PUT | `/api/users` | admin | Empleados |
 
@@ -185,7 +194,9 @@ backend/
   app/models.py             tablas en SQLAlchemy
   app/schemas.py            validación de entrada y salida (Pydantic)
   app/services.py           reglas del biométrico (timbrar, siguiente marca)
+  app/reports.py            llena Plantilla.xlsx con las actividades del mes
   app/push.py               Web Push
+  templates/Plantilla.xlsx  formato oficial del reporte mensual
   app/routers/              auth, users, catalogs (áreas y roles), schedules, attendance, permissions (+ notificaciones)
   tests/test_api.py         tests con SQLite en memoria
 frontend/src/
@@ -232,7 +243,7 @@ Se mantiene el diseño del proyecto `teorico` para que las dos herramientas del 
 
 ## 9. Fuera de esta entrega
 
-Lector de huella o hardware real, geolocalización para comprobar "domicilio", reportes en PDF o Excel,
+Lector de huella o hardware real, geolocalización para comprobar "domicilio", reportes en PDF,
 feriados, justificación de atrasos, horarios distintos por empleado y corrección manual de marcaciones.
 
 ## Pendiente antes de producción

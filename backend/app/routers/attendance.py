@@ -1,10 +1,10 @@
 from datetime import date, datetime, timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
-from app import models, schemas, services
+from app import models, reports, schemas, services
 from app.auth import get_current_user, require_admin
 from app.config import ACTIVITIES_SINCE, ADMIN_USERNAME
 from app.database import get_db
@@ -87,6 +87,43 @@ def activities(
     if hasta:
         query = query.where(models.Attendance.fecha <= hasta)
     return db.scalars(query.limit(1000)).all()
+
+
+@router.get("/usuarios-actividades", response_model=list[schemas.UserBrief])
+def activity_users(db: Session = Depends(get_db), current: models.User = Depends(get_current_user)):
+    """Empleados cuyas actividades puede ver quien consulta (para elegir el reporte mensual)."""
+    query = (select(models.User).where(
+        models.User.is_active.is_(True),
+        func.lower(models.User.username) != ADMIN_USERNAME.lower(),
+    ).order_by(models.User.apellidos, models.User.nombres))
+    visible = services.visible_user_ids(current)
+    if visible is not None:
+        query = query.where(models.User.id.in_(visible))
+    return db.scalars(query).all()
+
+
+@router.get("/reporte-mensual")
+def monthly_report(mes: str | None = None, user_id: int | None = None,
+                   db: Session = Depends(get_db), current: models.User = Depends(get_current_user)):
+    """Reporte mensual en Excel con la plantilla de control de actividades."""
+    mes = mes or services.local_now().strftime("%Y-%m")
+    target = current
+    if user_id is not None and user_id != current.id:
+        target = db.get(models.User, user_id)
+        if target is None:
+            raise services.error(404, "No se encontró ese empleado")
+        if not services.approves_all(current) and not (
+            target.area is not None and target.area.responsable_id == current.id
+        ):
+            raise services.error(403, "Solo puedes descargar el reporte de tus propias actividades.")
+    services.close_forgotten(db, services.local_now())
+    content = reports.build_report(db, target, mes)
+    filename = f"reporte-actividades-{target.username}-{mes}.xlsx"
+    return Response(
+        content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.post("/{record_id}/actividades", response_model=schemas.AttendanceOut)

@@ -464,8 +464,17 @@ def test_activities_on_clock_out(client, monkeypatch, admin_headers, base):
     two = [{"descripcion": "Inspección", "horas": 5}, {"descripcion": "Informe", "horas": 3.5}]
     assert punch_at(client, monkeypatch, emp, "17:00", actividades=two).status_code == 422
     two[1]["horas"] = 3
+    two[0].update({"productos_entregados": 4, "anexos": " Informe N.º 12 "})
     r = punch_at(client, monkeypatch, emp, "17:00", actividades=two)
     assert r.status_code == 200 and [a["horas"] for a in r.json()["actividades"]] == [5, 3]
+    first, second = r.json()["actividades"]
+    assert first["productos_entregados"] == 4 and first["anexos"] == "Informe N.º 12"
+    assert second["productos_entregados"] is None and second["anexos"] is None
+    # Los campos opcionales se validan si vienen
+    bad = [{"descripcion": "Inspección", "horas": 8, "productos_entregados": -1}]
+    assert client.post(f"/api/biometrico/{r.json()['id']}/actividades", json={"actividades": bad}, headers=emp).status_code == 422
+    bad = [{"descripcion": "Inspección", "horas": 8, "anexos": "x" * 301}]
+    assert client.post(f"/api/biometrico/{r.json()['id']}/actividades", json={"actividades": bad}, headers=emp).status_code == 422
     # El admin ve las actividades de todos; otro empleado no las ve
     assert len(client.get("/api/biometrico/actividades", headers=admin_headers).json()) == 1
     other = employee(client, admin_headers, base["area"]["id"], base["rol"]["id"])
@@ -596,3 +605,58 @@ def test_activity_hours_follow_permissions(client, monkeypatch, admin_headers, b
     assert missed("2026-12-07", work(6.5)).status_code == 201   # 6,67 h disponibles
     assert missed("2026-12-04", work(1)).status_code == 422     # día completo: no se registra
     assert missed("2026-12-08", work(1)).status_code == 422
+
+
+def test_monthly_activity_report(client, monkeypatch, admin_headers, base):
+    from io import BytesIO
+
+    import openpyxl
+
+    emp = base["emp"]
+    punch_at(client, monkeypatch, emp, "08:00")
+    for hhmm in ("13:00", "13:20", "17:00"):
+        punch_at(client, monkeypatch, emp, hhmm)
+    monkeypatch.setattr(services, "local_now", lambda: datetime(2026, 12, 9, 10, 0))
+    missed = client.post("/api/biometrico/sin-timbrar", json={
+        "fecha": "2026-12-08", "lugar": "domicilio",
+        "actividades": [
+            {"descripcion": "Revisión de expedientes", "horas": 5, "productos_entregados": 4, "anexos": "Informe N.º 12"},
+            {"descripcion": "Elaboración de informe", "horas": 3},
+        ],
+    }, headers=emp)
+    assert missed.status_code == 201
+
+    # Cada empleado ve solo su nombre para el reporte; el admin, a todos los activos
+    assert [u["nombres"] for u in client.get("/api/biometrico/usuarios-actividades", headers=emp).json()] == ["Ana"]
+    admin_users = [u["nombres"] for u in client.get("/api/biometrico/usuarios-actividades", headers=admin_headers).json()]
+    assert "Ana" in admin_users and "Administrador" not in admin_users
+
+    r = client.get("/api/biometrico/reporte-mensual", params={"mes": "2026-12"}, headers=emp)
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("application/vnd.openxmlformats")
+    assert "reporte-actividades-ana.mora-2026-12.xlsx" in r.headers["content-disposition"]
+    ws = openpyxl.load_workbook(BytesIO(r.content)).active
+    assert ws.title == "diciembre"
+    assert ws["C5"].value == "Ana Mora" and ws["C6"].value == "Diciembre 2026"
+    descriptions = [ws.cell(row=row, column=3).value for row in range(1, ws.max_row + 1)]
+    hours = [ws.cell(row=row, column=6).value for row in range(1, ws.max_row + 1)]
+    assert "Revisión de expedientes" in descriptions and "Elaboración de informe" in descriptions
+    assert 5 in hours and 3 in hours
+    products = [ws.cell(row=row, column=4).value for row in range(1, ws.max_row + 1)]
+    annexes = [ws.cell(row=row, column=5).value for row in range(1, ws.max_row + 1)]
+    assert 4 in products and "Informe N.º 12" in annexes
+    assert "Semana 1" in [ws.cell(row=row, column=1).value for row in range(1, ws.max_row + 1)]
+    assert any("08/12/2026" in str(ws.cell(row=row, column=2).value) for row in range(1, ws.max_row + 1))
+    footer = [ws.cell(row=row, column=col).value for row in range(1, ws.max_row + 1) for col in range(1, 8)]
+    assert "Elaborado por:" in footer and "Aprobado por:" in footer
+    assert "Responsable de UTIC" not in footer and "Director Ejecutivo" not in footer
+    assert ws.max_row == int(str(ws.print_area).rsplit("$", 1)[-1])
+
+    # Validación del mes y permiso: un empleado no descarga el reporte de otro; el admin sí
+    assert client.get("/api/biometrico/reporte-mensual", params={"mes": "2026-13"}, headers=emp).status_code == 422
+    other = employee(client, admin_headers, base["area"]["id"], base["rol"]["id"], "Luis", "Paz")
+    emp_id = client.get("/api/auth/me", headers=emp).json()["id"]
+    other_id = client.get("/api/auth/me", headers=other).json()["id"]
+    assert client.get("/api/biometrico/reporte-mensual", params={"mes": "2026-12", "user_id": emp_id}, headers=other).status_code == 403
+    assert client.get("/api/biometrico/reporte-mensual", params={"mes": "2026-12", "user_id": other_id}, headers=emp).status_code == 403
+    assert client.get("/api/biometrico/reporte-mensual", params={"mes": "2026-12", "user_id": emp_id}, headers=admin_headers).status_code == 200

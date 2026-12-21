@@ -76,12 +76,17 @@ ALTER TABLE biometrico ADD COLUMN IF NOT EXISTS salida_automatica BOOLEAN NOT NU
 ALTER TABLE biometrico ADD COLUMN IF NOT EXISTS regreso_automatico BOOLEAN NOT NULL DEFAULT FALSE;
 -- Actividades del día: se registran al marcar la salida (mínimo una, hasta 8 h menos las horas de permiso)
 CREATE TABLE IF NOT EXISTS actividades (
-    id            SERIAL PRIMARY KEY,
-    biometrico_id INTEGER NOT NULL REFERENCES biometrico(id) ON DELETE CASCADE,
-    descripcion   VARCHAR(300) NOT NULL,
-    horas         NUMERIC(4,2) NOT NULL CHECK (horas > 0 AND horas <= 8)
+    id                   SERIAL PRIMARY KEY,
+    biometrico_id        INTEGER NOT NULL REFERENCES biometrico(id) ON DELETE CASCADE,
+    descripcion          VARCHAR(300) NOT NULL,
+    horas                NUMERIC(4,2) NOT NULL CHECK (horas > 0 AND horas <= 8),
+    productos_entregados INTEGER CHECK (productos_entregados IS NULL OR productos_entregados >= 0),
+    anexos               VARCHAR(300)
 );
 CREATE INDEX IF NOT EXISTS idx_actividades_biometrico ON actividades(biometrico_id);
+-- Productos entregados y anexos verificables de cada actividad (opcionales)
+ALTER TABLE actividades ADD COLUMN IF NOT EXISTS productos_entregados INTEGER;
+ALTER TABLE actividades ADD COLUMN IF NOT EXISTS anexos VARCHAR(300);
 -- aviso_estado y aviso_nota (horas extra) ya no se usan; se dejan en bases viejas para no borrar datos
 ALTER TABLE horarios ADD COLUMN IF NOT EXISTS minutos_tolerancia INTEGER NOT NULL DEFAULT 5 CHECK (minutos_tolerancia >= 0);
 ALTER TABLE horarios ADD COLUMN IF NOT EXISTS minutos_cierre INTEGER NOT NULL DEFAULT 5 CHECK (minutos_cierre >= 0);

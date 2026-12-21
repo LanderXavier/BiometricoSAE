@@ -123,6 +123,8 @@ class Activity(Base):
     biometrico_id: Mapped[int] = mapped_column(ForeignKey("biometrico.id", ondelete="CASCADE"))
     descripcion: Mapped[str] = mapped_column(String(300))
     horas: Mapped[float] = mapped_column(Numeric(4, 2, asdecimal=False))
+    productos_entregados: Mapped[int | None] = mapped_column(Integer)
+    anexos: Mapped[str | None] = mapped_column(String(300))
 
 
 class Permission(Base):

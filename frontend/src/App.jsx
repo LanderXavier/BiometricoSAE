@@ -8,6 +8,8 @@ import Dashboard from './pages/Dashboard.jsx'
 import Account from './pages/Account.jsx'
 import Records from './pages/Records.jsx'
 import Activities from './pages/Activities.jsx'
+import { ActivityEditForm, MissedDayForm } from './pages/ActivityForm.jsx'
+import { PunchPendingForm, PunchSalidaForm } from './pages/PunchActivities.jsx'
 import Permissions from './pages/Permissions.jsx'
 import PermissionForm from './pages/PermissionForm.jsx'
 import Users from './pages/Users.jsx'
@@ -38,9 +40,10 @@ function Home() {
 
 // La cuenta admin del sistema no es una persona: no timbra
 // shortcut: 'admin' fijo; si se cambia ADMIN_USERNAME hay que cambiarlo aquí y en Layout
-function PunchRoute() {
+function PunchRoute({ children }) {
   const { user } = useAuth()
-  return user.username === 'admin' ? <Navigate to="/inicio" replace /> : <Punch />
+  if (user.username === 'admin') return <Navigate to="/inicio" replace />
+  return children ?? <Punch />
 }
 
 const FORMS = {
@@ -54,11 +57,23 @@ const FORMS = {
   '/roles/:id/editar': <CatalogForm tipo="roles" />,
   '/permisos/nuevo': <PermissionForm />,
   '/permisos/:id/editar': <PermissionForm />,
+  '/actividades/:id/editar': <ActivityEditForm />,
+  '/actividades/sin-timbrar/:fecha': <MissedDayForm />,
+  '/timbrar/salida': <PunchSalidaForm />,
+  '/timbrar/pendiente/:id/actividades': <PunchPendingForm />,
 }
 
-// Formularios que también abre el empleado; el resto es solo del admin
-const FOR_EVERYONE = ['/permisos/nuevo', '/permisos/:id/editar']
-const guard = (path, el) => (FOR_EVERYONE.includes(path) ? el : admin(el))
+// Formularios que también abre el empleado; los de Timbrar solo si no es la cuenta admin
+const FOR_EVERYONE = [
+  '/permisos/nuevo', '/permisos/:id/editar',
+  '/actividades/:id/editar', '/actividades/sin-timbrar/:fecha',
+]
+const FOR_PUNCH = ['/timbrar/salida', '/timbrar/pendiente/:id/actividades']
+const guard = (path, el) => {
+  if (FOR_EVERYONE.includes(path)) return el
+  if (FOR_PUNCH.includes(path)) return <PunchRoute>{el}</PunchRoute>
+  return admin(el)
+}
 
 export default function App() {
   const location = useLocation()

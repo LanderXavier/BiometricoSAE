@@ -99,7 +99,15 @@ def save_activities(db: Session, rec: models.Attendance, activities) -> None:
     if total > available + 0.001:
         raise error(422, f"Las actividades suman {total:g} h y el máximo de ese día es {available:g} h "
                          f"({WORKDAY_HOURS} h de jornada menos las horas de permiso).")
-    rec.actividades = [models.Activity(descripcion=a.descripcion.strip(), horas=a.horas) for a in activities]
+    rec.actividades = [
+        models.Activity(
+            descripcion=a.descripcion.strip(),
+            horas=a.horas,
+            productos_entregados=a.productos_entregados,
+            anexos=a.anexos,
+        )
+        for a in activities
+    ]
     # El aviso de actividades pendientes de esa jornada ya no hace falta
     db.execute(update(models.Notification).where(models.Notification.biometrico_id == rec.id).values(leida=True))
 

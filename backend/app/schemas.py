@@ -1,7 +1,7 @@
 from datetime import date, datetime, time
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 Place = Literal["oficina", "domicilio"]
 Mark = Literal["ingreso", "almuerzo", "regreso_almuerzo", "salida"]
@@ -117,6 +117,16 @@ class ScheduleOut(ScheduleIn):
 class ActivityIn(BaseModel):
     descripcion: str = Field(min_length=3, max_length=300)
     horas: float = Field(gt=0, le=8)
+    productos_entregados: int | None = Field(default=None, ge=0)
+    anexos: str | None = Field(default=None, max_length=300)
+
+    @field_validator("anexos")
+    @classmethod
+    def clean_annexes(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
 
 
 class ActivityOut(ActivityIn):

@@ -28,10 +28,14 @@ export default function Drawer({ children }) {
     return () => { document.body.style.overflow = '' }
   }, [])
 
-  // Sin mensaje: cancelar, vuelve atrás. Con mensaje: guardado, vuelve al fondo y lo recarga.
-  function close(message, to) {
-    if (message || to) navigate(to || background.pathname + background.search, { replace: true, state: { message } })
-    else navigate(-1)
+  // Sin mensaje: cancelar, vuelve atrás. Con mensaje o datos: vuelve al fondo y lo recarga.
+  function close(message, to, extra) {
+    if (message || to || extra) {
+      navigate(to || background.pathname + background.search, {
+        replace: true,
+        state: { ...extra, ...(message !== undefined ? { message } : {}) },
+      })
+    } else navigate(-1)
   }
 
   function handleCancel(e) {

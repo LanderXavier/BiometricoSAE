@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import api, { formatDate, formatTime, getErrorMessage, MARKS, fullName, addMinutes } from '../api'
 import { useAuth } from '../auth.jsx'
+import { useDrawerLink } from '../components/Drawer.jsx'
 import { ErrorMessage, Loading } from '../components/Status.jsx'
-import ActivitiesForm from '../components/ActivitiesForm.jsx'
 
 const ORDER = ['ingreso', 'almuerzo', 'regreso_almuerzo', 'salida']
 
@@ -34,6 +35,8 @@ function useServerClock(serverNow) {
 
 export default function Punch() {
   const { user } = useAuth()
+  const location = useLocation()
+  const drawerLink = useDrawerLink()
   const [today, setToday] = useState(null)
   const [place, setPlace] = useState('oficina')
   const [loading, setLoading] = useState(true)
@@ -41,7 +44,7 @@ export default function Punch() {
   const [message, setMessage] = useState(null)
   const [sending, setSending] = useState(false)
   // Confirmación grande que reemplaza al botón unos segundos tras timbrar
-  const [finished, setFinished] = useState(null)
+  const [finished, setFinished] = useState(location.state?.timbrado ?? null)
   const now = useServerClock(today?.ahora)
 
   useEffect(() => {
@@ -82,11 +85,6 @@ export default function Punch() {
     }
   }
 
-  async function savePending(recordId, actividades) {
-    await api.post(`/biometrico/${recordId}/actividades`, { actividades })
-    await load()
-  }
-
   if (loading && !today) return <Loading text="Cargando tu jornada…" />
   if (error) return <ErrorMessage text={error} onRetry={load} />
 
@@ -108,6 +106,8 @@ export default function Punch() {
         </div>
       </div>
 
+      {location.state?.message && <div className="alert alert-success" role="status">{location.state.message}</div>}
+
       {pendientes.map(({ registro: r, horas_actividades: max }) => (
         <section key={r.id} className="panel pendiente-panel" aria-labelledby={`pendiente-${r.id}`}>
           <h2 id={`pendiente-${r.id}`}>Actividades pendientes del <span className="fecha-pendiente">{formatDate(r.fecha)}</span></h2>
@@ -115,7 +115,13 @@ export default function Punch() {
             {r.salida_automatica ? 'Tu salida se marcó sola porque no la registraste.' : 'Esa jornada se cerró sin actividades.'}
             {' '}Registra lo que hiciste para que ese día quede confirmado.
           </p>
-          <ActivitiesForm id={`pend-${r.id}`} max={max} submitLabel="Guardar actividades" onSubmit={(a) => savePending(r.id, a)} />
+          {max > 0 ? (
+            <Link to={`/timbrar/pendiente/${r.id}/actividades`} state={drawerLink} className="btn btn-primary">
+              Registrar actividades<span className="sr-only"> del {formatDate(r.fecha)}</span>
+            </Link>
+          ) : (
+            <p className="muted">Ese día tuviste permiso de jornada completa: no hay actividades que registrar.</p>
+          )}
         </section>
       ))}
 
@@ -165,7 +171,9 @@ export default function Punch() {
               <p className="aviso-atraso">Ya pasó la hora de ingreso ({formatTime(schedule.hora_ingreso)}). Si marcas ahora quedará como atraso.</p>
             )}
             {asksActivities ? (
-              <ActivitiesForm id="hoy" max={today.horas_actividades} submitLabel="Registrar salida" onSubmit={punch} />
+              <Link to="/timbrar/salida" state={drawerLink} className="btn btn-primary btn-timbrar">
+                Registrar salida
+              </Link>
             ) : (
               <button type="button" className="btn btn-primary btn-timbrar" onClick={handlePunch} disabled={sending}>
                 {sending ? 'Registrando…' : `Registrar ${MARKS[siguiente].toLowerCase()}`}
