@@ -600,7 +600,8 @@ input::placeholder, textarea::placeholder { color: #8d9691; opacity: 1; }
 }
 /* Recuadro para adjuntar el PDF firmado al aprobar */
 .permiso-aprobar { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 1rem; }
-.permiso-aprobar .field { margin-bottom: 0.75rem; }
+.permiso-aprobar > .hint { margin: 0 0 0.6rem; }
+.permiso-aprobar .field { margin-bottom: 0.75rem; max-width: 640px; }
 /* Selector de PDF */
 .file-titulo { font-weight: 600; margin: 0 0 0.4rem; }
 .file-picker {
@@ -723,3 +724,212 @@ input::placeholder, textarea::placeholder { color: #8d9691; opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .datos-toggle, .datos-toggle::after { transition: none; } }
 /* Fecha de las actividades pendientes en Timbrar: en rojo para que se note */
 .fecha-pendiente { color: var(--danger); }
+
+/* Formato oficial de permisos: tipo, firma y datos nuevos */
+.form-nota { margin: 0 0 1rem; }
+.tipo-permisos { border: 0; padding: 0; margin: 0 0 1.25rem; min-width: 0; }
+.tipo-permisos legend { font-weight: 600; margin-bottom: 0.6rem; }
+.tipo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.tipo-opcion {
+  position: relative; display: flex; align-items: center; gap: 0.55rem; min-height: 46px;
+  padding: 0.55rem 0.7rem; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); cursor: pointer; font-size: 0.9rem; line-height: 1.25;
+}
+.tipo-opcion input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
+.tipo-opcion:has(input:checked) { border-color: var(--primary); background: #eef3f4; box-shadow: inset 0 0 0 1px var(--primary); font-weight: 600; }
+.tipo-opcion:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.form-grupo:disabled .tipo-opcion, .tipo-permisos:disabled .tipo-opcion { cursor: not-allowed; opacity: 0.65; }
+.permiso-tipo { margin: 0 0 0.1rem !important; color: var(--primary); font-size: 0.82rem; font-weight: 600; }
+.permiso-aprobar-pdf { margin-bottom: 0.75rem; }
+
+/* Entrega del PDF firmado: descargar, firmar aparte y subir */
+.permiso-entrega { margin-top: 1.5rem; }
+.permiso-entrega h3 { margin: 0 0 0.4rem; font-size: 1.05rem; }
+.permiso-descargar { margin-bottom: 1rem; }
+.permiso-entrega .file-picker, .permiso-entrega .field { max-width: 640px; }
+.permiso-entrega .alert { margin-top: 0.75rem; }
+.permiso-entrega > .btn + .btn { margin-left: 0.5rem; }
+.permiso-entrega > .hint { margin-top: 0.75rem; }
+
+/* El formulario deja de ser el último bloque cuando debajo sigue la vista del PDF */
+.drawer .form-con-secuencia .form-actions {
+  position: static; margin: 0.75rem 0 0; padding: 0; background: none; border-top: 0;
+}
+
+/* Paso de firma y envío: reemplaza al formulario y muestra lo que falta */
+.permiso-paso { margin-top: 0; }
+.permiso-progreso { list-style: none; margin: 0 0 1.25rem; padding: 0; display: grid; gap: 0.55rem; }
+.permiso-progreso li {
+  display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted);
+}
+.permiso-progreso li strong { display: block; color: var(--ink); font-size: 0.95rem; }
+.permiso-progreso li p { margin: 0.1rem 0 0; font-size: 0.85rem; }
+.permiso-progreso-num {
+  flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 700; font-size: 0.8rem; border: 1px solid var(--line); background: var(--paper); color: var(--muted);
+}
+.permiso-progreso .hecho { border-color: #b9d7c2; background: var(--success-bg); }
+.permiso-progreso .hecho strong { color: var(--success); }
+.permiso-progreso .hecho .permiso-progreso-num { background: var(--success); border-color: var(--success); color: #fff; }
+.permiso-progreso .actual { border-color: #e3b878; background: var(--review-bg); color: var(--ink); box-shadow: inset 3px 0 0 var(--accent); }
+.permiso-progreso .actual .permiso-progreso-num { background: var(--accent); border-color: var(--accent); color: #fff; }
+.permiso-paso .permiso-descargar { min-height: 48px; }
+.permiso-paso .form-actions .btn { flex: 1 1 210px; }
+
+@keyframes permiso-entra {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.permiso-entrega-animada { animation: permiso-entra 0.42s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.spinner {
+  flex: none; width: 16px; height: 16px; margin-right: 0.45rem; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.4); border-top-color: #fff; animation: girar 0.7s linear infinite;
+}
+@keyframes girar { to { transform: rotate(360deg); } }
+
+@media (max-width: 560px) {
+  .tipo-grid { grid-template-columns: 1fr; }
+  .permiso-entrega > .btn { width: 100%; }
+  .permiso-entrega > .btn + .btn { margin-left: 0; margin-top: 0.5rem; }
+}
+
+/* Lista de permisos: tarjetas con toggle para detalle */
+.permisos { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.permiso {
+  display: grid; grid-template-columns: 72px 1fr auto 44px; gap: 1rem; align-items: start;
+  padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+.permiso:hover { box-shadow: 0 4px 16px -4px rgba(29, 39, 51, 0.12); border-color: var(--primary); }
+.permiso.fecha { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; }
+.permiso-dia { font-size: 1.6rem; font-weight: 700; color: var(--primary); line-height: 1; }
+.permiso-anio { font-size: 0.7rem; color: var(--muted); }
+.permiso-info { min-width: 0; }
+.row-title { margin: 0 0 0.2rem; font-size: 0.95rem; font-weight: 600; }
+.row-sub-inline { font-weight: 400; color: var(--muted); font-size: 0.8rem; }
+.permiso-tipo { margin: 0 0 0.15rem !important; color: var(--primary); font-size: 0.8rem; font-weight: 600; }
+.permiso-cuando { margin: 0 0 0.2rem; font-size: 0.85rem; color: var(--muted); }
+.permiso-motivo { margin: 0; font-size: 0.9rem; line-height: 1.4; }
+.permiso-estado { display: flex; flex-direction: column; align-items: flex-end; gap: 0.2rem; min-width: 130px; text-align: right; }
+.permiso-estado .tag { font-size: 0.75rem; padding: 0.2rem 0.6rem; white-space: nowrap; }
+.permiso-estado .row-sub { font-size: 0.7rem; color: var(--muted); }
+.permiso-acciones { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.35rem; }
+.permiso-toggle {
+  flex: none; width: 36px; height: 36px; display: grid; place-items: center;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted);
+  transition: background 0.15s, border-color 0.15s, transform 0.2s;
+}
+.permiso-toggle:hover { background: #eef3f4; border-color: var(--primary); color: var(--primary); }
+.permiso.abierto .permiso-toggle { transform: rotate(180deg); }
+.permiso-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.permiso-pdfs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.permiso-pdfs .link-btn { font-size: 0.8rem; padding: 0.25rem 0.5rem; }
+
+/* Panel de detalle expandido */
+.permiso-detalle {
+  grid-column: 1 / -1; margin-top: 0.5rem; padding: 1rem 1.25rem;
+  background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius);
+  animation: permiso-entra 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.permiso-detalle-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; }
+.permiso-detalle-header h3 { margin: 0; font-size: 1.1rem; }
+.permiso-cerrar {
+  flex: none; width: 36px; height: 36px; display: grid; place-items: center;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted);
+}
+.permiso-cerrar:hover { background: #eef3f4; border-color: var(--primary); color: var(--primary); }
+.permiso-cerrar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+
+/* Acciones en el detalle */
+.permiso-detalle-acciones { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.permiso-detalle-acciones .btn-small { min-height: 36px; }
+.permiso-aprobar-panel { width: 100%; padding-top: 0.5rem; border-top: 1px solid var(--line); margin-top: 0.5rem; }
+.permiso-aprobar-panel .hint { margin: 0 0 0.6rem; }
+.permiso-aprobar-panel .field { max-width: 640px; }
+.permiso-aprobar-panel .form-actions { margin-top: 0.5rem; }
+.permiso-aprobar-panel .btn { flex: 1 1 210px; }
+
+@media (max-width: 720px) {
+  .permiso { grid-template-columns: 64px 1fr; grid-template-rows: auto auto; gap: 0.5rem 1rem; }
+  .permiso-estado { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; text-align: left; min-width: 0; }
+  .permiso-acciones { flex-direction: row; flex-wrap: wrap; }
+  .permiso-toggle { grid-row: 1 / 3; align-self: start; margin-top: 0.5rem; }
+  .permiso-detalle { padding: 1rem; }
+}
+
+/* Detalle de permiso dentro del drawer lateral */
+.permiso-detalle-drawer { display: flex; flex-direction: column; gap: 1rem; }
+.permiso-detalle-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; flex-wrap: wrap; }
+.permiso-detalle-drawer .permiso-detalle-header { padding-right: 3rem; }
+.permiso-detalle-header h3 { margin: 0; font-size: 1.1rem; }
+.permiso-detalle-header .tag { font-size: 0.75rem; padding: 0.2rem 0.6rem; white-space: nowrap; }
+
+/* Línea de tiempo del permiso */
+.permiso-timeline {
+  --timeline-marker-size: 32px;
+  --timeline-marker-half: 16px;
+  --timeline-marker-center: -10px;
+  --timeline-highlight-inset: 1rem;
+  margin: 0 0 1rem;
+  padding-left: 20px;
+}
+.timeline-paso { position: relative; padding: 0.6rem 0 0.6rem 1rem; min-height: 40px; }
+.timeline-paso:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--timeline-marker-center) - 1px);
+  top: calc(0.6rem + var(--timeline-marker-half));
+  bottom: calc(-0.6rem - var(--timeline-marker-half));
+  width: 2px;
+  background: var(--line);
+  z-index: 0;
+}
+.timeline-paso.hecho:not(:last-child)::before { background: var(--success); }
+.timeline-paso.actual { isolation: isolate; }
+.timeline-paso.actual::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 calc(-1 * var(--timeline-highlight-inset));
+  border-radius: var(--radius);
+  background: var(--review-bg);
+  z-index: -1;
+}
+.timeline-marcador {
+  position: absolute;
+  left: calc(var(--timeline-marker-center) - var(--timeline-marker-half));
+  top: 0.6rem;
+  width: var(--timeline-marker-size);
+  height: var(--timeline-marker-size);
+  border-radius: 50%;
+  display: grid; place-items: center; font-weight: 700; font-size: 0.75rem; z-index: 1;
+  border: 2px solid var(--line); background: var(--paper); color: var(--muted);
+}
+.timeline-paso.hecho .timeline-marcador { border-color: var(--success); background: var(--success); color: #fff; }
+.timeline-paso.actual .timeline-marcador { border-color: var(--accent); background: var(--accent); color: #fff; box-shadow: 0 0 0 3px var(--review-bg); }
+.timeline-marcador svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.5; }
+.timeline-texto strong { display: block; color: var(--ink); font-size: 0.9rem; }
+.timeline-texto p { margin: 0.1rem 0 0; font-size: 0.75rem; color: var(--muted); font-family: monospace; word-break: break-all; }
+
+/* Acciones en el detalle */
+.permiso-detalle-acciones { display: flex; flex-direction: column; gap: 0.5rem; }
+.permiso-detalle-acciones .btn { width: auto; }
+.permiso-aprobar-panel { width: 100%; padding-top: 0.5rem; border-top: 1px solid var(--line); margin-top: 0.5rem; }
+.permiso-aprobar-panel .hint { margin: 0 0 0.6rem; }
+.permiso-aprobar-panel .field { max-width: none; }
+.permiso-aprobar-panel .permiso-acciones { display: grid; grid-template-columns: 1fr; gap: 0.5rem; margin-top: 0.5rem; }
+
+@media (max-width: 720px) {
+  .permiso-timeline {
+    --timeline-marker-size: 28px;
+    --timeline-marker-half: 14px;
+    --timeline-marker-center: -8px;
+    --timeline-highlight-inset: 0.75rem;
+    padding-left: 16px;
+  }
+  .timeline-paso { padding-left: 0.75rem; }
+  .timeline-marcador { font-size: 0.7rem; }
+  .permiso-detalle-drawer .permiso-detalle-header { gap: 0.5rem; }
+  .permiso-detalle-drawer .permiso-detalle-header h3 { font-size: 1rem; }
+  .permiso-detalle-drawer .timeline-texto p { overflow-wrap: anywhere; word-break: normal; }
+}

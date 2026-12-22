@@ -242,7 +242,8 @@ def dashboard(db: Session = Depends(get_db)):
     ).all()
     with_record = {r.user_id for r in records}
     active_ones = db.scalars(select(models.User).where(models.User.is_active.is_(True)).order_by(models.User.apellidos)).all()
-    pending = db.scalar(select(func.count()).select_from(models.Permission).where(models.Permission.estado == "pendiente"))
+    pending = db.scalar(select(func.count()).select_from(models.Permission).where(
+        models.Permission.estado == "pendiente", models.Permission.con_firma_solicitante.is_(True)))
     return {
         "ahora": now,
         "horario": services.active_schedule(db),

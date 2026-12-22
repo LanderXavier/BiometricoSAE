@@ -5,6 +5,10 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 
 Place = Literal["oficina", "domicilio"]
 Mark = Literal["ingreso", "almuerzo", "regreso_almuerzo", "salida"]
+TipoPermiso = Literal[
+    "citas_medicas", "reposos_medicos", "calamidad_domestica", "asuntos_oficiales",
+    "vacaciones_planificadas", "anticipo_vacaciones", "permiso_personal",
+]
 
 
 class Token(BaseModel):
@@ -53,6 +57,9 @@ class UserCreate(BaseModel):
     fecha_nac: date | None = None
     email: EmailStr
     contacto: str = Field(default="", max_length=30, pattern=r"^[0-9+ ]*$")
+    cedula: str = Field(default="", max_length=20, pattern=r"^[0-9]*$")
+    cargo: str = Field(default="", max_length=150)
+    direccion: str = Field(default="", max_length=200)
     password: str = Field(min_length=8, max_length=72)
     id_area: int
     id_rol: int
@@ -65,6 +72,9 @@ class UserUpdate(BaseModel):
     fecha_nac: date | None = None
     email: EmailStr | None = None
     contacto: str | None = Field(default=None, max_length=30, pattern=r"^[0-9+ ]*$")
+    cedula: str | None = Field(default=None, max_length=20, pattern=r"^[0-9]*$")
+    cargo: str | None = Field(default=None, max_length=150)
+    direccion: str | None = Field(default=None, max_length=200)
     password: str | None = Field(default=None, min_length=8, max_length=72)
     id_area: int | None = None
     id_rol: int | None = None
@@ -81,6 +91,9 @@ class UserOut(BaseModel):
     fecha_nac: date | None
     email: str
     contacto: str
+    cedula: str = ""
+    cargo: str = ""
+    direccion: str = ""
     username: str
     id_area: int | None
     id_rol: int | None
@@ -221,16 +234,29 @@ class PasswordIn(BaseModel):
 
 # Permisos y notificaciones
 class PermissionIn(BaseModel):
+    cedula: str = Field(min_length=6, max_length=20, pattern=r"^[0-9]+$")
+    cargo: str = Field(min_length=2, max_length=150)
+    direccion: str = Field(min_length=2, max_length=200)
     fecha: date
-    hora_desde: time | None = None
-    hora_hasta: time | None = None
+    fecha_fin: date
+    hora_desde: time
+    hora_hasta: time
+    tipo_permiso: TipoPermiso
     motivo: str = Field(min_length=3, max_length=300)
+    observaciones: str | None = Field(default=None, max_length=500)
+
+    @field_validator("cedula", "cargo", "direccion", "motivo", "observaciones", mode="before")
+    @classmethod
+    def clean_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
 
     @model_validator(mode="after")
-    def check_hours(self):
-        if (self.hora_desde is None) != (self.hora_hasta is None):
-            raise ValueError("Indica las dos horas, o ninguna para pedir el día completo")
-        if self.hora_desde and self.hora_desde >= self.hora_hasta:
+    def check_form(self):
+        if not self.observaciones:
+            self.observaciones = None
+        if self.fecha_fin < self.fecha:
+            raise ValueError("La fecha de fin no puede ser anterior a la fecha de inicio")
+        if self.hora_desde >= self.hora_hasta:
             raise ValueError("La hora de fin debe ser después de la hora de inicio")
         return self
 
@@ -239,16 +265,25 @@ class PermissionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    cedula: str | None
+    cargo: str | None
+    direccion: str | None
     fecha: date
+    fecha_fin: date | None
     hora_desde: time | None
     hora_hasta: time | None
+    tipo_permiso: str | None
     motivo: str
+    observaciones: str | None
     estado: str
     created_at: datetime
     user: UserBrief
     revisor: UserBrief | None
     documento_nombre: str | None
+    documento_firmado_nombre: str | None = None
     firmado_nombre: str | None
+    con_firma_solicitante: bool = False
+    con_firma_aprobador: bool = False
 
 
 class PushSubIn(BaseModel):

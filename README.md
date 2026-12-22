@@ -60,6 +60,8 @@ En iPhone el push solo funciona si la app se agrega a la pantalla de inicio (Com
 docker compose up -d db                            # solo la base
 cd backend && python -m venv .venv && .venv/bin/pip install -r requirements.txt
 cp .env.example .env && .venv/bin/uvicorn app.main:app --reload
+# Para generar el PDF de permisos fuera de Docker hace falta LibreOffice:
+# sudo apt install libreoffice-calc fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation
 cd frontend && npm ci && npm run dev               # http://localhost:5173 (redirige /api al backend)
 ```
 
@@ -71,7 +73,7 @@ cd frontend && npm ci && npm run dev               # http://localhost:5173 (redi
 |----------|:--------:|:-------------:|
 | **Timbrar**: reloj, lugar (oficina o domicilio) y botón con la siguiente marca | ✓ | ✓ |
 | **Mis registros / Registros**: historial con filtro por fechas | solo los suyos | todos, con filtro por área y empleado |
-| **Permisos**: pedir permiso para un día o unas horas futuras | ✓ (el responsable de un área aprueba los de su gente) | además aprueba o rechaza los de todos |
+| **Permisos**: llenar el formato oficial F DATH08 R06, descargar el PDF, firmarlo aparte y subirlo | ✓ (el responsable de un área aprueba y sube los de su gente) | además aprueba, o rechaza los de todos |
 | **Notificaciones** (campana arriba a la izquierda): llegan al instante sin recargar; se borran una por una o todas | ✓ | ✓ |
 | **Avisos en el celular** con la app cerrada (Web Push): botón "Activar en este dispositivo" en la campana | ✓ | ✓ |
 | **Empleados**: registrar, editar, desactivar | | ✓ |
@@ -106,10 +108,18 @@ Dos decisiones que conviene confirmar con quien pidió el sistema:
 
 Solo hay **un horario activo**: al activar uno se desactivan los demás.
 
-**Permisos**: solo para un día posterior o una hora que todavía no llega. Al pedirlo se notifica a los
-administradores y al **responsable del área** del empleado (se elige al crear o editar el área); cualquiera de ellos
-lo aprueba o rechaza, nunca el que lo pidió, y el empleado recibe la respuesta en sus notificaciones. El responsable
-ve en Permisos los de su gente. Cada rol tiene un **nivel**: `ejecutivo` (Director Ejecutivo: aprueba los permisos de
+**Permisos**: se llena el mismo formato oficial F DATH08 R06 con cédula, cargo, dirección o unidad, fecha y hora de
+inicio y fin, tipo de permiso (citas médicas, reposos, calamidad doméstica, asuntos oficiales, vacaciones, anticipo o
+permiso personal), descripción y observaciones. Al guardar, el servidor llena la plantilla
+`backend/templates/Plantilla_Formato_Permiso_F_DATH08_R06.xlsx` y genera el PDF de la solicitud. El solicitante descarga
+ese PDF, lo firma con su propio programa o dispositivo y sube el PDF ya firmado; hasta entonces el permiso queda como
+borrador visible solo para él y no se avisa a nadie. Al subir el PDF firmado se notifica a los administradores y al
+**responsable del área** del empleado (se elige al crear o editar el área). Quien autoriza descarga ese PDF con la firma
+del solicitante, lo firma aparte y sube el PDF final para aprobar; el archivo con ambas firmas queda guardado en el
+permiso. Solo se pide para un día posterior o una hora que todavía no llega. Cualquiera de los autorizadores puede
+aprobar o rechazar, nunca el que lo pidió, y el empleado recibe la respuesta en sus notificaciones. El responsable ve en
+Permisos los de su gente. Los datos de cédula, cargo y dirección también se guardan en el perfil del empleado para
+precargar el formulario. Cada rol tiene un **nivel**: `ejecutivo` (Director Ejecutivo: aprueba los permisos de
 todas las áreas), `jefatura` (directores y responsables de unidad: los únicos que pueden ser responsables de un área) y
 `operativo` (técnicos y gestores).
 
@@ -125,8 +135,8 @@ un aviso y en Timbrar le aparece el formulario para completarla. No necesitan ap
 y el Director Ejecutivo ven las de todos, el responsable las de su área y el resto las suyas. Un administrador no puede
 corregir sus propias marcaciones, y la cuenta `admin` del sistema no timbra.
 
-**Reporte mensual**: en Actividades se elige el mes y se descarga un Excel con la plantilla `Plantilla.xlsx`
-(`backend/templates/Plantilla.xlsx`): una fila por actividad, agrupadas por semana y día, con el nombre del servidor,
+**Reporte mensual**: en Actividades se elige el mes y se descarga un Excel con la plantilla `Plantilla_Reporte_Mensual.xlsx`
+(`backend/templates/Plantilla_Reporte_Mensual.xlsx`): una fila por actividad, agrupadas por semana y día, con el nombre del servidor,
 su jefe inmediato (responsable del área) y la fecha de entrega. El admin, el Director Ejecutivo y el responsable del
 área pueden elegir a cualquier empleado visible; el resto descarga el suyo.
 
@@ -151,10 +161,10 @@ roles ──┘
 |-------|-------------------|
 | `areas` | `nombre`, `iniciales` (DAI, DAL), `responsable_id` (jefe que aprueba permisos), `is_active` |
 | `roles` | `role_name` (Gestor técnico de expediente, Director de área), `is_active` |
-| `users` | `nombres`, `apellidos`, `fecha_nac`, `email`, `contacto`, `username`, `password_hash`, `id_area`, `id_rol`, `is_admin`, `is_active` |
+| `users` | `nombres`, `apellidos`, `fecha_nac`, `email`, `contacto`, `cedula`, `cargo`, `direccion`, `username`, `password_hash`, `id_area`, `id_rol`, `is_admin`, `is_active` |
 | `horarios` | `hora_ingreso`, `almuerzo`, `regreso_almuerzo`, `salida`, `minutos_almuerzo`, `minutos_tolerancia`, `minutos_cierre`, `is_active` |
 | `biometrico` | `user_id`, `fecha`, `lugar`, `ingreso`, `almuerzo`, `regreso_almuerzo`, `salida`, `atraso`, `exceso_almuerzo`, `salida_automatica` |
-| `permisos` | `user_id`, `fecha`, `hora_desde`/`hora_hasta` (vacías = día completo), `motivo`, `estado`, `revisado_por` |
+| `permisos` | `user_id`, `cedula`, `cargo`, `direccion`, `fecha`/`fecha_fin`, `hora_desde`/`hora_hasta`, `tipo_permiso`, `motivo`, `observaciones`, `estado`, `revisado_por`, PDFs `documento`/`documento_firmado`/`firmado` |
 | `notificaciones` | `user_id`, `mensaje`, `leida` |
 
 - **Rol** es el cargo del empleado. El permiso para administrar es otro campo, `users.is_admin`, para que
@@ -194,9 +204,11 @@ backend/
   app/models.py             tablas en SQLAlchemy
   app/schemas.py            validación de entrada y salida (Pydantic)
   app/services.py           reglas del biométrico (timbrar, siguiente marca)
-  app/reports.py            llena Plantilla.xlsx con las actividades del mes
+  app/reports.py            llena Plantilla_Reporte_Mensual.xlsx con las actividades del mes
+  app/permissions_pdf.py    llena el formato oficial de permisos y convierte a PDF con LibreOffice
   app/push.py               Web Push
-  templates/Plantilla.xlsx  formato oficial del reporte mensual
+  templates/Plantilla_Reporte_Mensual.xlsx  formato oficial del reporte mensual
+  templates/Plantilla_Formato_Permiso_F_DATH08_R06.xlsx  formato oficial de permisos (hoja ELECTRONICO)
   app/routers/              auth, users, catalogs (áreas y roles), schedules, attendance, permissions (+ notificaciones)
   tests/test_api.py         tests con SQLite en memoria
 frontend/src/
@@ -206,6 +218,7 @@ frontend/src/
   pages/Users.jsx, UserForm.jsx, Schedules.jsx, ScheduleForm.jsx
   pages/Catalog.jsx         áreas y roles (misma pantalla, distinta configuración)
   components/NotificationsBell.jsx  campana, alerta y avisos en vivo
+  components/FilePicker.jsx       selector de PDF firmado
   index.css                 diseño
 ```
 
@@ -222,7 +235,8 @@ cd backend && .venv/bin/pytest -q
 
 Cubren: login, permisos de empleado contra admin, áreas duplicadas, empleado con área inactiva, orden de las
 horas del horario, un solo horario activo, jornada completa, atraso, almuerzo antes de hora, regreso a los
-31 minutos, salida antes de hora, quinta marca, salir sin almorzar y que el empleado solo vea lo suyo.
+31 minutos, salida antes de hora, quinta marca, salir sin almorzar, que el empleado solo vea lo suyo y que el
+generador del permiso llene la hoja oficial y devuelva un PDF de una página.
 
 ---
 

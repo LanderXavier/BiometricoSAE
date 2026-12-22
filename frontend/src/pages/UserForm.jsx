@@ -9,6 +9,7 @@ import { ErrorMessage, Loading } from '../components/Status.jsx'
 
 const emptyForm = {
   nombres: '', apellidos: '', fecha_nac: '', email: '', contacto: '',
+  cedula: '', cargo: '', direccion: '',
   username: '', password: '', id_area: '', id_rol: '', is_admin: false, is_active: true,
 }
 
@@ -18,6 +19,7 @@ function validate(form, isEdit) {
   if (form.apellidos.trim().length < 2) errors.apellidos = 'Escribe los apellidos.'
   if (!/^\S+@\S+\.\S+$/.test(form.email)) errors.email = 'Escribe un correo válido.'
   if (!/^[0-9+ ]*$/.test(form.contacto)) errors.contacto = 'Solo números, espacios y el signo +.'
+  if (form.cedula.trim() && !/^[0-9]{6,20}$/.test(form.cedula.trim())) errors.cedula = 'Solo números, entre 6 y 20 dígitos.'
   // Al editar, la contraseña vacía significa "no cambiarla"
   if ((!isEdit || form.password) && form.password.length < 8) errors.password = 'Al menos 8 caracteres.'
   if (!form.id_area) errors.id_area = 'Elige el área.'
@@ -90,6 +92,7 @@ export default function UserForm() {
     const data = {
       nombres: form.nombres.trim(), apellidos: form.apellidos.trim(), email: form.email.trim(),
       contacto: form.contacto.trim(), fecha_nac: form.fecha_nac || null,
+      cedula: form.cedula.trim(), cargo: form.cargo.trim(), direccion: form.direccion.trim(),
       id_area: Number(form.id_area), id_rol: Number(form.id_rol), is_admin: form.is_admin,
     }
     if (form.password) data.password = form.password
@@ -146,6 +149,18 @@ export default function UserForm() {
           </Field>
         </div>
         <Field name="email" label="Correo" error={errors.email}><input {...bind('email')} type="email" /></Field>
+
+        <div className="field-row">
+          <Field name="cedula" label={<>Cédula <span className="optional">(para permisos)</span></>} error={errors.cedula}>
+            <input {...bind('cedula')} inputMode="numeric" maxLength={20} autoComplete="off" />
+          </Field>
+          <Field name="cargo" label={<>Cargo <span className="optional">(para permisos)</span></>}>
+            <input {...bind('cargo')} maxLength={150} placeholder="Ej.: Analista de Laboratorio" autoComplete="off" />
+          </Field>
+        </div>
+        <Field name="direccion" label={<>Dirección o unidad <span className="optional">(para permisos)</span></>}>
+          <input {...bind('direccion')} maxLength={200} placeholder="Ej.: Dirección de Acreditación en Laboratorios" autoComplete="off" />
+        </Field>
 
         <div className="field-row">
           <Field name="id_area" label="Área" error={errors.id_area}>

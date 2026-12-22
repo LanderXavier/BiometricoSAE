@@ -7,7 +7,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from app import models, push, schemas, services
+from app import models, permissions_pdf, push, schemas, services
 from app.auth import get_current_user, oauth2_scheme, user_from_token
 from app.config import VAPID_PUBLIC_KEY
 from app.database import SessionLocal, get_db
@@ -27,6 +27,8 @@ def notify(db: Session, tasks: BackgroundTasks, user_ids, message: str, permissi
 
 def describe(p: models.Permission) -> str:
     day_text = p.fecha.strftime("%d/%m/%Y")
+    if p.fecha_fin and p.fecha_fin != p.fecha:
+        day_text += f" al {p.fecha_fin.strftime('%d/%m/%Y')}"
     if p.hora_desde:
         return f"{day_text} de {services.hhmm(p.hora_desde)} a {services.hhmm(p.hora_hasta)}"
     return f"{day_text} (día completo)"
@@ -39,6 +41,8 @@ def list_all(db: Session = Depends(get_db), user: models.User = Depends(get_curr
     visible = services.visible_user_ids(user)
     if visible is not None:
         query = query.where(models.Permission.user_id.in_(visible))
+    # Sin el PDF firmado por quien lo pide es un borrador: solo lo ve su dueño
+    query = query.where(or_(models.Permission.user_id == user.id, models.Permission.con_firma_solicitante.is_(True)))
     return db.scalars(query).all()
 
 
@@ -71,19 +75,6 @@ def notify_approvers(db: Session, tasks: BackgroundTasks, user: models.User, mes
     notify(db, tasks, ids, f"{user.nombres} {user.apellidos} {message}", permission_id, attendance_id)
 
 
-MAX_PDF = 10 * 1024 * 1024
-
-
-def read_pdf(file: UploadFile) -> tuple[bytes, str]:
-    """Solo PDF y hasta 10 MB. shortcut: no verifica la firma electrónica, solo que sea un PDF; ver pyHanko cuando toque."""
-    content = file.file.read(MAX_PDF + 1)
-    if len(content) > MAX_PDF:
-        raise services.error(422, "El PDF pesa más de 10 MB.")
-    if not content.startswith(b"%PDF-"):
-        raise services.error(422, "El archivo debe ser un PDF.")
-    return content, (file.filename or "permiso.pdf")[-200:]
-
-
 def find_permission(db: Session, permission_id: int) -> models.Permission:
     permission = db.get(models.Permission, permission_id)
     if permission is None:
@@ -92,25 +83,48 @@ def find_permission(db: Session, permission_id: int) -> models.Permission:
 
 
 @permissions.post("", response_model=schemas.PermissionOut, status_code=status.HTTP_201_CREATED)
-def request_permission(data: Annotated[schemas.PermissionIn, Form()], archivo: UploadFile, tasks: BackgroundTasks,
+def request_permission(data: Annotated[schemas.PermissionIn, Form()],
                        db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
-    """Se pide con el formato en PDF adjunto: queda guardado en la base."""
+    """Llena el formato oficial y genera el PDF para que el solicitante lo descargue y firme aparte."""
     validate_future(data)
-    documento, nombre = read_pdf(archivo)
-    permission = models.Permission(user_id=user.id, documento=documento, documento_nombre=nombre, **data.model_dump())
-    permission.motivo = permission.motivo.strip()
+    permission = models.Permission(user=user, **data.model_dump(), con_firma_solicitante=False)
     db.add(permission)
-    db.flush()  # para tener el id y ligarlo a los avisos
-    notify_approvers(db, tasks, user, f"pide permiso para el {describe(permission)}.", permission.id)
+    db.flush()  # para tener el id y el nombre del archivo
+    permission.documento = permissions_pdf.build_permission_pdf(permission)
+    permission.documento_nombre = permissions_pdf.file_name(permission)
+    db.commit()
+    db.refresh(permission)
+    return permission
+
+
+@permissions.put("/{permission_id}/documento-firmado", response_model=schemas.PermissionOut)
+def upload_signed_request(permission_id: int, archivo: UploadFile, tasks: BackgroundTasks,
+                          db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    """El solicitante sube el PDF generado ya firmado; recién ahí se avisa a quien debe autorizar."""
+    permission = find_permission(db, permission_id)
+    if permission.user_id != user.id:
+        raise services.error(403, "Solo puedes subir el PDF firmado de tus propios permisos.")
+    if permission.estado != "pendiente":
+        raise services.error(409, "Ese permiso ya fue revisado y no se puede cambiar su PDF.")
+    content = permissions_pdf.read_pdf(archivo)
+    already_sent = permission.con_firma_solicitante
+    permission.documento_firmado = content
+    permission.documento_firmado_nombre = permissions_pdf.file_name(permission, "firmado_solicitante")
+    permission.con_firma_solicitante = True
+    if already_sent:
+        resolve_notices(db, permission.id)
+        notify_approvers(db, tasks, user, f"actualizó el PDF firmado de su permiso para el {describe(permission)}.", permission.id)
+    else:
+        notify_approvers(db, tasks, user, f"pide permiso para el {describe(permission)}.", permission.id)
     db.commit()
     db.refresh(permission)
     return permission
 
 
 @permissions.put("/{permission_id}", response_model=schemas.PermissionOut)
-def edit(permission_id: int, data: Annotated[schemas.PermissionIn, Form()], tasks: BackgroundTasks, archivo: UploadFile | None = None,
+def edit(permission_id: int, data: Annotated[schemas.PermissionIn, Form()],
          db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
-    """Solo el dueño y mientras está pendiente: cambiar uno ya revisado se saltaría la aprobación. Sin archivo, queda el PDF anterior."""
+    """Solo el dueño y mientras está pendiente. Al cambiar los datos se regenera el PDF y hay que firmarlo de nuevo."""
     permission = find_permission(db, permission_id)
     if permission.user_id != user.id:
         raise services.error(403, "Solo puedes editar tus propios permisos.")
@@ -119,11 +133,13 @@ def edit(permission_id: int, data: Annotated[schemas.PermissionIn, Form()], task
     validate_future(data)
     for field, value in data.model_dump().items():
         setattr(permission, field, value)
-    if archivo is not None:
-        permission.documento, permission.documento_nombre = read_pdf(archivo)
-    permission.motivo = permission.motivo.strip()
+    permission.documento = permissions_pdf.build_permission_pdf(permission)
+    permission.documento_nombre = permissions_pdf.file_name(permission)
+    # El PDF anterior y su firma ya no corresponden a los datos nuevos
+    permission.documento_firmado = None
+    permission.documento_firmado_nombre = None
+    permission.con_firma_solicitante = False
     resolve_notices(db, permission.id)
-    notify_approvers(db, tasks, user, f"cambió su permiso: ahora es para el {describe(permission)}.", permission.id)
     db.commit()
     db.refresh(permission)
     return permission
@@ -148,7 +164,8 @@ def remove(permission_id: int, tasks: BackgroundTasks, db: Session = Depends(get
 @permissions.put("/{permission_id}/revisar", response_model=schemas.PermissionOut)
 def review(permission_id: int, aprobado: Annotated[bool, Form()], tasks: BackgroundTasks, archivo: UploadFile | None = None,
            db: Session = Depends(get_db), admin: models.User = Depends(get_current_user)):
-    """Para aprobar se sube el formato firmado por quien aprueba; para rechazar no hace falta."""
+    """Para aprobar, quien autoriza descarga el PDF firmado por el solicitante, lo firma aparte y sube el PDF final.
+    Para rechazar no hace falta archivo."""
     permission = find_permission(db, permission_id)
     if permission.user_id == admin.id:
         raise services.error(403, "Tu propio permiso lo tiene que aprobar otra persona: un administrador, el Director Ejecutivo o el responsable de tu área.")
@@ -157,9 +174,14 @@ def review(permission_id: int, aprobado: Annotated[bool, Form()], tasks: Backgro
     if permission.estado != "pendiente":
         raise services.error(409, "Ese permiso ya fue revisado.")
     if aprobado:
+        if not permission.con_firma_solicitante:
+            raise services.error(409, "Este permiso todavía no tiene el PDF firmado por quien lo solicita.")
         if archivo is None:
-            raise services.error(422, "Para aprobar sube el PDF del permiso firmado por ti.")
-        permission.firmado, permission.firmado_nombre = read_pdf(archivo)
+            raise services.error(422, "Para aprobar, sube el PDF firmado por quien autoriza.")
+        content = permissions_pdf.read_pdf(archivo)
+        permission.firmado = content
+        permission.firmado_nombre = permissions_pdf.file_name(permission, "firmado")
+        permission.con_firma_aprobador = True
     permission.estado = "aprobado" if aprobado else "rechazado"
     permission.revisado_por = admin.id
     # Ya lo revisó un admin: a los demás admins tampoco les debe seguir saliendo
@@ -172,13 +194,21 @@ def review(permission_id: int, aprobado: Annotated[bool, Form()], tasks: Backgro
 
 @permissions.get("/{permission_id}/{kind}")
 def download(permission_id: int, kind: str, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
-    """El PDF de la solicitud (documento) o el firmado: lo ven el dueño y quienes pueden aprobarlo."""
-    if kind not in ("documento", "firmado"):
+    """PDF generado, PDF firmado por quien solicita o PDF final firmado: los ven el dueño y quienes pueden aprobarlo."""
+    if kind not in ("documento", "documento-firmado", "firmado"):
         raise services.error(404, "No existe ese archivo")
     permission = find_permission(db, permission_id)
     if permission.user_id != user.id and not can_review(user, permission):
         raise services.error(403, "No puedes ver los archivos de este permiso.")
-    content = getattr(permission, kind)
+    if kind == "documento":
+        content = permission.documento
+    elif kind == "documento-firmado":
+        content = permission.documento_firmado
+        # Compatibilidad con permisos de la versión anterior que llevaban la firma dentro del PDF generado
+        if content is None and permission.con_firma_solicitante:
+            content = permission.documento
+    else:
+        content = permission.firmado
     if content is None:
         raise services.error(404, "Este permiso no tiene ese PDF.")
     return Response(content, media_type="application/pdf")

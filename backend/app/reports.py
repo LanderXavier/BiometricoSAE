@@ -1,4 +1,4 @@
-"""Reporte mensual de actividades en el formato de Plantilla.xlsx."""
+"""Reporte mensual de actividades en la plantilla oficial de reporte."""
 from copy import copy
 from datetime import date, timedelta
 from io import BytesIO
@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app import models, services
 
-TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "Plantilla.xlsx"
+TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "Plantilla_Reporte_Mensual.xlsx"
 
 MONTHS = [
     "enero", "febrero", "marzo", "abril", "mayo", "junio",

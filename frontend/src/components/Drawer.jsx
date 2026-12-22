@@ -14,10 +14,11 @@ export function useDrawerLink() {
   return { background: useLocation() }
 }
 
-export default function Drawer({ children }) {
+export default function Drawer({ children, onClose }) {
   const ref = useRef(null)
   const navigate = useNavigate()
-  const { background } = useLocation().state
+  const location = useLocation()
+  const background = location.state?.background
   const titleId = useId()
 
   // <dialog> modal: atrapa el foco, bloquea el fondo y se cierra con Esc
@@ -30,12 +31,15 @@ export default function Drawer({ children }) {
 
   // Sin mensaje: cancelar, vuelve atrás. Con mensaje o datos: vuelve al fondo y lo recarga.
   function close(message, to, extra) {
+    if (onClose) onClose()
     if (message || to || extra) {
-      navigate(to || background.pathname + background.search, {
+      navigate(to || (background?.pathname + background?.search) || '/', {
         replace: true,
         state: { ...extra, ...(message !== undefined ? { message } : {}) },
       })
-    } else navigate(-1)
+    } else if (background) {
+      navigate(-1)
+    }
   }
 
   function handleCancel(e) {

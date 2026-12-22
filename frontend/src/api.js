@@ -104,6 +104,18 @@ export function fullName(u) {
   return u ? `${u.nombres} ${u.apellidos}` : ''
 }
 
+// Opciones del formato oficial F DATH08 R06 (mismo orden que los recuadros del PDF)
+export const PERMISSION_TYPES = [
+  ['citas_medicas', 'Atención de citas médicas'],
+  ['reposos_medicos', 'Reposos médicos'],
+  ['calamidad_domestica', 'Calamidad doméstica'],
+  ['asuntos_oficiales', 'Asuntos oficiales'],
+  ['vacaciones_planificadas', 'Vacaciones planificadas'],
+  ['anticipo_vacaciones', 'Anticipo a vacaciones'],
+  ['permiso_personal', 'Permiso personal'],
+]
+export const PERMISSION_TYPE_LABELS = Object.fromEntries(PERMISSION_TYPES)
+
 export default api
 
 // Estado de un día sin timbrar (lo aprueba el jefe o un admin): texto y clase de la etiqueta

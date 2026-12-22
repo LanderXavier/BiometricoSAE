@@ -69,7 +69,10 @@ def visible_user_ids(user: models.User):
 def activity_hours(db: Session, user_id: int, fecha) -> float:
     """Horas para repartir en actividades: la jornada menos las horas de permiso aprobado ese día."""
     permissions = db.scalars(select(models.Permission).where(
-        models.Permission.user_id == user_id, models.Permission.fecha == fecha, models.Permission.estado == "aprobado"))
+        models.Permission.user_id == user_id, models.Permission.estado == "aprobado",
+        models.Permission.fecha <= fecha,
+        func.coalesce(models.Permission.fecha_fin, models.Permission.fecha) >= fecha,
+    ))
     off = 0.0
     for p in permissions:
         if p.hora_desde is None or p.hora_hasta is None:

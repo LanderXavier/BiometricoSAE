@@ -22,6 +22,9 @@ CREATE TABLE IF NOT EXISTS users (
     fecha_nac     DATE,
     email         VARCHAR(120) NOT NULL UNIQUE,
     contacto      VARCHAR(30)  NOT NULL DEFAULT '',
+    cedula        VARCHAR(20)  NOT NULL DEFAULT '',
+    cargo         VARCHAR(150) NOT NULL DEFAULT '',
+    direccion     VARCHAR(200) NOT NULL DEFAULT '',
     username      VARCHAR(50)  NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     id_area       INTEGER REFERENCES areas(id),
@@ -31,6 +34,11 @@ CREATE TABLE IF NOT EXISTS users (
     created_at    TIMESTAMP    NOT NULL DEFAULT NOW(),
     updated_at    TIMESTAMP    NOT NULL DEFAULT NOW()
 );
+
+-- Datos del empleado que salen en el formato oficial de permisos
+ALTER TABLE users ADD COLUMN IF NOT EXISTS cedula VARCHAR(20) NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS cargo VARCHAR(150) NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS direccion VARCHAR(200) NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS refresh_tokens (
     id         SERIAL PRIMARY KEY,
@@ -93,16 +101,22 @@ ALTER TABLE horarios ADD COLUMN IF NOT EXISTS minutos_cierre INTEGER NOT NULL DE
 
 -- Permisos: sin horas es el día completo. Los aprueba cualquier administrador menos el que lo pidió.
 CREATE TABLE IF NOT EXISTS permisos (
-    id           SERIAL PRIMARY KEY,
-    user_id      INTEGER      NOT NULL REFERENCES users(id),
-    fecha        DATE         NOT NULL,
-    hora_desde   TIME,
-    hora_hasta   TIME,
-    motivo       VARCHAR(300) NOT NULL,
-    estado       VARCHAR(10)  NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'aprobado', 'rechazado')),
-    revisado_por INTEGER REFERENCES users(id),
-    created_at   TIMESTAMP    NOT NULL DEFAULT NOW(),
-    CHECK ((hora_desde IS NULL AND hora_hasta IS NULL) OR hora_desde < hora_hasta)
+    id             SERIAL PRIMARY KEY,
+    user_id        INTEGER      NOT NULL REFERENCES users(id),
+    cedula         VARCHAR(20),
+    cargo          VARCHAR(150),
+    direccion      VARCHAR(200),
+    fecha          DATE         NOT NULL,
+    fecha_fin      DATE,
+    hora_desde     TIME,
+    hora_hasta     TIME,
+    tipo_permiso   VARCHAR(30),
+    motivo         VARCHAR(300) NOT NULL,
+    observaciones  VARCHAR(500),
+    estado         VARCHAR(10)  NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'aprobado', 'rechazado')),
+    revisado_por   INTEGER REFERENCES users(id),
+    created_at     TIMESTAMP    NOT NULL DEFAULT NOW(),
+    CHECK (hora_desde IS NULL AND hora_hasta IS NULL OR hora_desde < hora_hasta)
 );
 
 CREATE TABLE IF NOT EXISTS notificaciones (
@@ -137,11 +151,24 @@ ALTER TABLE biometrico ADD COLUMN IF NOT EXISTS sin_timbrar BOOLEAN NOT NULL DEF
 ALTER TABLE biometrico ADD COLUMN IF NOT EXISTS estado VARCHAR(12) CHECK (estado IN ('por_aprobar', 'aprobado', 'rechazado'));
 ALTER TABLE biometrico ALTER COLUMN estado TYPE VARCHAR(12);
 ALTER TABLE biometrico ADD COLUMN IF NOT EXISTS revisado_por INTEGER REFERENCES users(id);
--- PDF del permiso: el formato que adjunta el que pide y el firmado por quien lo aprueba
+-- PDF del permiso: formato generado, firmado por quien solicita y final firmado por quien autoriza
 ALTER TABLE permisos ADD COLUMN IF NOT EXISTS documento BYTEA;
 ALTER TABLE permisos ADD COLUMN IF NOT EXISTS documento_nombre VARCHAR(200);
+ALTER TABLE permisos ADD COLUMN IF NOT EXISTS documento_firmado BYTEA;
+ALTER TABLE permisos ADD COLUMN IF NOT EXISTS documento_firmado_nombre VARCHAR(200);
 ALTER TABLE permisos ADD COLUMN IF NOT EXISTS firmado BYTEA;
 ALTER TABLE permisos ADD COLUMN IF NOT EXISTS firmado_nombre VARCHAR(200);
+-- Formato oficial F DATH08 R06: datos del formulario y firmas de solicitante/autorizador
+ALTER TABLE permisos ADD COLUMN IF NOT EXISTS cedula VARCHAR(20);
+ALTER TABLE permisos ADD COLUMN IF NOT EXISTS cargo VARCHAR(150);
+ALTER TABLE permisos ADD COLUMN IF NOT EXISTS direccion VARCHAR(200);
+ALTER TABLE permisos ADD COLUMN IF NOT EXISTS fecha_fin DATE;
+ALTER TABLE permisos ADD COLUMN IF NOT EXISTS tipo_permiso VARCHAR(30);
+ALTER TABLE permisos ADD COLUMN IF NOT EXISTS observaciones VARCHAR(500);
+ALTER TABLE permisos ADD COLUMN IF NOT EXISTS firma_solicitante BYTEA;
+ALTER TABLE permisos ADD COLUMN IF NOT EXISTS firma_aprobador BYTEA;
+ALTER TABLE permisos ADD COLUMN IF NOT EXISTS con_firma_solicitante BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE permisos ADD COLUMN IF NOT EXISTS con_firma_aprobador BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- Navegadores suscritos a Web Push (avisos con la app cerrada). Uno por navegador; se borra al cerrar sesión.
 CREATE TABLE IF NOT EXISTS push_subs (

@@ -39,6 +39,10 @@ class User(Base):
     fecha_nac: Mapped[date | None] = mapped_column(Date)
     email: Mapped[str] = mapped_column(String(120), unique=True)
     contacto: Mapped[str] = mapped_column(String(30), default="")
+    # Datos que salen en el formato oficial de permisos; el admin los puede completar
+    cedula: Mapped[str] = mapped_column(String(20), default="")
+    cargo: Mapped[str] = mapped_column(String(150), default="")
+    direccion: Mapped[str] = mapped_column(String(200), default="")
     username: Mapped[str] = mapped_column(String(50), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     id_area: Mapped[int | None] = mapped_column(ForeignKey("areas.id"))
@@ -132,20 +136,34 @@ class Permission(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    # Datos del formato oficial F DATH08 R06
+    cedula: Mapped[str | None] = mapped_column(String(20))
+    cargo: Mapped[str | None] = mapped_column(String(150))
+    direccion: Mapped[str | None] = mapped_column(String(200))
     fecha: Mapped[date] = mapped_column(Date)
-    # Sin horas es el día completo
+    fecha_fin: Mapped[date | None] = mapped_column(Date)
+    # Sin horas es el día completo (permisos viejos)
     hora_desde: Mapped[time | None] = mapped_column(Time)
     hora_hasta: Mapped[time | None] = mapped_column(Time)
+    tipo_permiso: Mapped[str | None] = mapped_column(String(30))
     motivo: Mapped[str] = mapped_column(String(300))
+    observaciones: Mapped[str | None] = mapped_column(String(500))
     estado: Mapped[str] = mapped_column(String(10), default="pendiente")  # pendiente, aprobado, rechazado
     revisado_por: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
-    # Formato en PDF que adjunta el que pide, y el mismo firmado por quien lo aprueba.
+    # PDF generado con los datos; PDF firmado que sube quien solicita; PDF final que sube quien autoriza.
     # deferred: la lista de permisos no carga los archivos, solo sus nombres
     documento: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     documento_nombre: Mapped[str | None] = mapped_column(String(200))
+    documento_firmado: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    documento_firmado_nombre: Mapped[str | None] = mapped_column(String(200))
     firmado: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     firmado_nombre: Mapped[str | None] = mapped_column(String(200))
+    # Firma en pantalla de la versión anterior: se conserva la columna para no borrar datos históricos
+    firma_solicitante: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    firma_aprobador: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    con_firma_solicitante: Mapped[bool] = mapped_column(Boolean, default=False)
+    con_firma_aprobador: Mapped[bool] = mapped_column(Boolean, default=False)
 
     user: Mapped[User] = relationship(foreign_keys=[user_id])
     revisor: Mapped[User | None] = relationship(foreign_keys=[revisado_por])
