@@ -23,13 +23,16 @@ function when(p) {
 }
 
 function timeline(p) {
+  const finalized = p.estado === 'aprobado' || p.estado === 'rechazado'
   const steps = [
-    { key: 'generado', label: 'PDF generado', done: !!p.documento_nombre },
-    { key: 'firmado_solicitante', label: 'Firmado por solicitante', done: p.con_firma_solicitante },
-    { key: 'enviado', label: 'Enviado a aprobación', done: p.con_firma_solicitante && p.estado === 'pendiente' },
+    { key: 'generado', label: 'PDF generado', done: !!p.documento_nombre || finalized },
+    { key: 'firmado_solicitante', label: 'Firmado por solicitante', done: p.con_firma_solicitante || finalized },
+    { key: 'enviado', label: 'Enviado a aprobación', done: p.con_firma_solicitante || finalized },
     { key: 'aprobado', label: 'Aprobado', done: p.estado === 'aprobado' },
-    { key: 'rechazado', label: 'Rechazado', done: p.estado === 'rechazado' },
   ]
+  if (p.estado === 'rechazado') {
+    steps.push({ key: 'rechazado', label: 'Rechazado', done: true })
+  }
   return steps
 }
 
